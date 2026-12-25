@@ -1,0 +1,18 @@
+# 默认排除数据、模型、环境及第三方源码，只放行项目代码和配置。
+*
+!/.gitignore
+!/locale/
+!/LICENSE
+!/README.md
+!/package.json
+!/cordis.patch.yml
+!/index.js
+!/icon.svg
+!/locale/*.json
+AGENTS.md
+__pycache__/
+*.pyc
+.env*
+*.bak*
+*.log
+.dsh-project-memory/
