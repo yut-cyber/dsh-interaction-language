@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.png" alt="dsh-zh-interaction — 交互语言" width="100%">
+  <img src="assets/banner.png" alt="dsh-interaction-language — 交互语言" width="100%">
 </p>
 
 <p align="center">
@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/%E7%B1%BB%E5%9E%8B-DSH%20%E6%8F%92%E4%BB%B6-lightblue" alt="DSH 插件">
 </p>
 
-# 交互语言（dsh-zh-interaction）
+# 交互语言（dsh-interaction-language）
 
 **让 DSH Agent 的工具过程和汇报用你选的语言** —— 简体中文 / 繁體中文 / English / 日本語 / 한국어 / Español / Français / Deutsch / Português / Русский / 跟随用户（默认简体中文）。DSH 用户遍布全球，交互语言不止中文——zh 是起点，不是上限。说明在先：阶段汇报和最终回复本来就会跟随用户语言（你用中文问，它多半用中文答），这不是插件的功劳。插件的增量是三件模型默认做不稳的事：工具调用说明统一成所选语言、报错时给出中文解读（原因/影响/下一步）、多步骤任务交付时规范汇报（状态/改动文件/验证结果/遗留事项）。命令、代码和输出原样保留。
 
@@ -54,7 +54,7 @@
 从 GitHub 安装（推荐）：
 
 ```sh
-dsh plugin --profile web add github:yut-cyber/dsh-zh-interaction
+dsh plugin --profile web add github:yut-cyber/dsh-interaction-language
 ```
 
 卸载：
