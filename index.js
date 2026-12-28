@@ -225,7 +225,13 @@ export function apply(ctx, config = {}) {
       const c = { ...readConfig(config), ...override }
       const ch = { ...(readConfig(config).channels ?? {}), ...(override.channels ?? {}) }
       const fmt = (v) => v === false ? '关闭' : v === true || v === undefined ? '跟随全局' : v
-      return `中文交互：启用=${c.enabled} 全局语言=${c.language ?? 'zh-CN'} 工具描述=${fmt(ch.toolDescription)} 进度=${fmt(ch.progress)} 最终回复=${fmt(ch.finalReply)}\n用法：/zh zh-TW|en|auto|zh-CN 改全局语言；/zh tool|progress|reply=off|follow|zh-CN|zh-TW|en|auto 改单通道；/zh on|off 启停`
+      return [
+        `🌐 中文交互 ${c.enabled ? '✅ 已启用' : '⏸️ 已停用'} · 全局语言 ${c.language ?? 'zh-CN'}`,
+        `· 工具描述：${fmt(ch.toolDescription)}`,
+        `· 进度汇报：${fmt(ch.progress)}`,
+        `· 最终回复：${fmt(ch.finalReply)}`,
+        '点下方按钮即可修改；也可输入 /zh en、/zh tool=off、/zh off。',
+      ].join('\n')
     }
     commands.register({
       name: 'zh',

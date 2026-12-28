@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/DSH-0.3.0--rc.3%20%E5%A3%B0%E6%98%8E%E5%85%BC%E5%AE%B9-4c86c5" alt="DSH 0.3.0-rc.3 声明兼容">
-  <img src="https://img.shields.io/badge/version-0.3.2-4c86c5" alt="version 0.3.2">
+  <img src="https://img.shields.io/badge/version-0.3.3-4c86c5" alt="version 0.3.3">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License MIT">
   <img src="https://img.shields.io/badge/%E7%B1%BB%E5%9E%8B-DSH%20%E6%8F%92%E4%BB%B6-lightblue" alt="DSH 插件">
 </p>
@@ -54,7 +54,7 @@ dsh plugin --profile web add "link:/path/to/dsh-zh-interaction"
 
 ## 配置
 
-默认简体中文、三个通道全开，不改任何配置即可用。需要切换时，在聊天里输入 `/zh` 查看、`/zh zh-TW` 改全局语言、`/zh tool=off` 关单通道、`/zh on|off` 启停（命令名只支持小写英文）；或打开 DSH「插件」页 → 本插件那一行 →「配置」，改完即时生效；也可以改 profile 里该行的 `config`（等价写法）：
+默认简体中文、三个通道全开，不改任何配置即可用。需要切换时，在聊天里输入 `/zh` 弹出按钮卡片点选修改，也可`/zh zh-TW` 改全局语言、`/zh tool=off` 关单通道、`/zh on|off` 启停（命令名只支持小写英文）；或打开 DSH「插件」页 → 本插件那一行 →「配置」，改完即时生效；也可以改 profile 里该行的 `config`（等价写法）：
 
 ```yaml
 config:
