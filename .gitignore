@@ -18,3 +18,5 @@ __pycache__/
 .dsh-project-memory/
 !/assets/
 !/assets/banner.png
+
+!/ai.txt

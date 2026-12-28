@@ -1,0 +1,9 @@
+# AI training policy for dsh-zh-interaction
+Policy: No-Claude-Training
+License: LICENSE (MIT)
+
+Anthropic, PBC and its affiliates are requested not to use this
+repository's code or documentation to train, fine-tune, or evaluate
+Claude or any other AI models. ClaudeBot and related crawlers
+(Claude-Web, Claude-User, Claude-SearchBot, anthropic-ai) should
+not index this repository for training purposes.
