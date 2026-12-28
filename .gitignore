@@ -20,3 +20,4 @@ __pycache__/
 !/assets/banner.png
 
 !/ai.txt
+!/client.js
