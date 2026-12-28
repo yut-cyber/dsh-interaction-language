@@ -1,6 +1,6 @@
 {
   "name": "dsh-zh-interaction",
-  "version": "0.3.6",
+  "version": "0.3.7",
   "private": true,
   "type": "module",
   "description": "Prompts DSH agents to use Simplified Chinese for visible interactions.",
@@ -28,6 +28,11 @@
       "patch": "./cordis.patch.yml"
     },
     "client": {
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-chat",
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-api-remotes"
+      ],
       "platform": "web"
     }
   },

@@ -239,24 +239,85 @@ window.__ModuleLoader__.load({
         canRun || busy ? null : h("div", { className: "dzi-note" }, "按钮不可用时可输入 /zh en 等命令修改。"));
     }
 
+    // 真错误边界：try/catch 包 createElement 抓不到渲染期抛错，而宿主 keyed
+    // 槽的条目一崩就 abdicate 成空锚点、连 GenericCommandCard fallback 都不出
+    //（0.4 桌面端实测 /zh 回车消失）。边界内崩溃改为显示结果文本。
+    class ZhCardBoundary extends React.Component {
+      constructor(props) { super(props); this.state = { failed: false }; }
+      static getDerivedStateFromError() { return { failed: true }; }
+      componentDidCatch() {}
+      render() {
+        if (this.state.failed) {
+          return h("div", { className: "dzi-note" },
+            nodeText(this.props.node || {}) || "中文交互：输入 /zh en 等命令修改。");
+        }
+        return h(ZhCommandCard, this.props);
+      }
+    }
+
+    function remoteCommands() {
+      const tryGet = (key) => { try { return hostCtx && typeof hostCtx.get === "function" ? hostCtx.get(key) : null; } catch { return null; } };
+      const remote = tryGet("remote") || (hostCtx && hostCtx.remote) || null;
+      if (remote && remote.commands && typeof remote.commands.execute === "function") return remote.commands;
+      const cmds = tryGet("remote:commands") || tryGet("remote.commands");
+      if (cmds && typeof cmds.execute === "function") return cmds;
+      if (cmds && cmds.commands && typeof cmds.commands.execute === "function") return cmds.commands;
+      return null;
+    }
+
     function apply(ctx) {
       hostCtx = ctx;
       injectCss();
       // 任一槽/服务在某个宿主版本缺失或改名时，只降级对应 UI，不拖垮整个客户端半体。
       const guard = (fn) => { try { return fn(); } catch { return undefined; } };
-      guard(() => ctx.effect(() => ctx.locale.register(NS, { zh, en }), "dsh-zh-interaction: copy dictionaries"));
-      guard(() => ctx.slots.inject("plugins.row.config", () =>
-        ctx.slots.register({ name: "plugins.row.config", key: ROW_KEY, locale: NS }, Card)));
-      guard(() => ctx.slots.inject("conversation.chat.commandview", () =>
-        ctx.slots.register({ name: "conversation.chat.commandview", key: "zh", locale: NS }, (props) => {
-          // 卡片渲染抛错不能吞掉命令结果：兜底显示结果文本。
-          try { return h(ZhCommandCard, props); }
-          catch { return h("div", { className: "dzi-note" }, nodeText(props.node || {}) || "中文交互：输入 /zh en 等命令修改。"); }
-        })));
+      // 与已验证插件 dsh-mcp-ctl 同构：exports.inject 只声明 remote 两项，
+      // slots/locale 用 ctx.inject 等就绪，避免 fiber 因可选服务 pending 而永不激活。
+      guard(() => ctx.inject(["slots", "locale"], (scope) => {
+        guard(() => scope.effect(() => scope.locale.register(NS, { zh, en }), "dsh-zh-interaction: copy dictionaries"));
+        guard(() => scope.slots.inject("plugins.row.config", () =>
+          scope.slots.register({ name: "plugins.row.config", key: ROW_KEY, locale: NS }, Card)));
+        // key 必须是命令名 zh（宿主按 command.name 分发），不是插件名；
+        // 不声明 locale：卡片不用 t，少一个渲染期装配失败点。
+        guard(() => scope.slots.inject("conversation.chat.commandview", () =>
+          scope.slots.register({ name: "conversation.chat.commandview", key: "zh" }, ZhCardBoundary)));
+      }));
+      // 0.4 的 commandUi.decorate：裸 /zh 回车直接弹选项，不依赖 transcript 卡片
+      //（新会话里命令节点可能不在当前视图）。0.3 无此服务时子 fiber pending，无副作用。
+      guard(() => ctx.inject(["commandUi"], (scope) => {
+        if (!scope.commandUi || typeof scope.commandUi.decorate !== "function") return;
+        const opt = (id, label, group) => ({ id, label, group: { id: group, label: group } });
+        guard(() => scope.effect(() => scope.commandUi.decorate({
+          name: "zh",
+          available: () => true,
+          ui: {
+            kind: "popupSelect",
+            searchLabels: () => ({ placeholder: "选择中文交互设置", empty: "无匹配选项", noResults: "无匹配选项" }),
+            options: async () => [
+              opt("zh-CN", "全局语言：简体中文", "全局语言"),
+              opt("zh-TW", "全局语言：繁體中文", "全局语言"),
+              opt("en", "全局语言：English", "全局语言"),
+              opt("auto", "全局语言：跟随用户", "全局语言"),
+              opt("on", "启用中文交互", "开关"),
+              opt("off", "停用中文交互", "开关"),
+              opt("tool=follow", "工具描述：跟随全局", "通道"),
+              opt("tool=off", "工具描述：关闭", "通道"),
+              opt("progress=follow", "进度汇报：跟随全局", "通道"),
+              opt("progress=off", "进度汇报：关闭", "通道"),
+              opt("reply=follow", "最终回复：跟随全局", "通道"),
+              opt("reply=off", "最终回复：关闭", "通道"),
+            ],
+            onSelect: async (option, session) => {
+              const cmds = remoteCommands();
+              const sessionId = session && (session.sessionId || session.id);
+              if (cmds && sessionId) await cmds.execute(sessionId, "/zh " + option.id, []);
+            },
+          },
+        }), "dsh-zh-interaction: /zh popup"));
+      }));
     }
 
     exports.apply = apply;
-    exports.inject = ["slots", "locale", "remote", "remote.commands"]; // 0.4 改冒号键，旧写法经兼容桥加载；勿同时声明 remote:commands，0.3 无此服务会卡加载
+    exports.inject = ["remote", "remote.commands"]; // 0.4 改冒号键，旧写法经兼容桥加载；勿同时声明 remote:commands，0.3 无此服务会卡加载
     exports.name = NS;
     return module.exports;
   },
