@@ -42,15 +42,16 @@ window.__ModuleLoader__.load({
 
     const zh = {
       title: "中文交互",
-      summary: "工具描述、进度与最终回复的语言",
+      summary: "总开关与全局语言（工具描述、进度、回复统一跟随）",
       enabled: "启用",
       language: "全局语言",
-      toolDescription: "工具描述通道",
-      progress: "进度汇报通道",
-      finalReply: "最终回复通道",
-      reminder: "防漂移提醒间隔（步，0 关闭）",
-      follow: "跟随全局",
-      off: "关闭",
+      reminder: "防漂移提醒",
+      reminderOff: "关闭",
+      reminderEvery: "每 {n} 步",
+      reset: "恢复默认",
+      resetConfirm: "确认恢复默认？将恢复为启用、简体中文、防漂移每 20 步。",
+      resetYes: "确认恢复默认",
+      cancel: "取消",
       loading: "正在读取配置…",
       unavailable: "配置不可用（宿主未提供设置服务）。",
       readOnly: "当前部署是只读的，无法修改。",
@@ -59,15 +60,16 @@ window.__ModuleLoader__.load({
     };
     const en = {
       title: "Chinese interaction",
-      summary: "Language for tool descriptions, progress and final replies",
+      summary: "Master switch and global language for all visible output",
       enabled: "Enabled",
       language: "Global language",
-      toolDescription: "Tool description channel",
-      progress: "Progress channel",
-      finalReply: "Final reply channel",
-      reminder: "Anti-drift reminder interval (steps, 0 = off)",
-      follow: "Follow global",
-      off: "Off",
+      reminder: "Anti-drift reminder",
+      reminderOff: "Off",
+      reminderEvery: "Every {n} steps",
+      reset: "Restore defaults",
+      resetConfirm: "Restore defaults? Enabled, Simplified Chinese, reminder every 20 steps.",
+      resetYes: "Restore defaults",
+      cancel: "Cancel",
       loading: "Reading configuration…",
       unavailable: "Configuration is unavailable (no settings service).",
       readOnly: "This deployment is read-only.",
@@ -76,8 +78,8 @@ window.__ModuleLoader__.load({
     };
 
     const LANGS = ["zh-CN", "zh-TW", "en", "auto"];
-    const encodeChannel = (v) => (v === false ? "off" : v === true || v === undefined ? "follow" : v);
-    const decodeChannel = (v) => (v === "off" ? false : v === "follow" ? true : v);
+    const REMINDERS = [0, 10, 20, 50]; // 菜单/配置页只提供这四档；配置文件可写任意非负整数
+    const DEFAULTS = { enabled: true, language: "zh-CN", reminderEverySteps: 20 };
 
     function Card(props) {
       const t = typeof props.t === "function" ? props.t : (k) => k;
@@ -85,36 +87,29 @@ window.__ModuleLoader__.load({
       const state = form === undefined ? undefined : form.state;
       const [failure, setFailure] = React.useState(null);
       const [busy, setBusy] = React.useState(false);
+      const [confirmReset, setConfirmReset] = React.useState(false);
 
       if (props.view === "summary") return h("span", { className: "dzi-note" }, t("summary"));
       if (state === undefined) return h("div", { className: "dzi-card" }, h("div", { className: "dzi-note" }, t("unavailable")));
       if (state.status === "loading") return h("div", { className: "dzi-card" }, h("div", { className: "dzi-note" }, t("loading")));
 
+      // 旧配置里的 channels 直接忽略：三通道已移除，统一跟随全局语言。
       const value = state.value && typeof state.value === "object" ? state.value : {};
-      const channels = value.channels && typeof value.channels === "object" ? value.channels : {};
       const writable = state.writable === true && typeof state.revision === "number" && !busy;
+      const reminder = Number.isInteger(value.reminderEverySteps) ? value.reminderEverySteps : DEFAULTS.reminderEverySteps;
+      // 配置文件写了四档之外的间隔时，把当前值也列出来，避免下拉显示与实际不符。
+      const reminderChoices = REMINDERS.includes(reminder) ? REMINDERS : [...REMINDERS, reminder].sort((a, b) => a - b);
 
-      const write = (path, v) => {
+      const writeOps = (ops) => {
         setBusy(true);
-        Promise.resolve(form.mutate([{ op: "set", path, value: v }], state.revision))
+        Promise.resolve(form.mutate(ops, state.revision))
           .then((ok) => { if (ok === false) setFailure(t("failed", { message: "rejected" })); else setFailure(null); })
           .catch((e) => setFailure(t("failed", { message: e instanceof Error ? e.message : String(e) })))
-          .then(() => setBusy(false));
+          .then(() => { setBusy(false); setConfirmReset(false); });
       };
+      const write = (path, v) => writeOps([{ op: "set", path, value: v }]);
 
       const langOptions = LANGS.map((l) => h("option", { key: l, value: l }, l));
-      const channelRow = (key) =>
-        h("div", { className: "dzi-row", key },
-          h("span", { className: "dzi-label" }, t(key)),
-          h("select", {
-            className: "dzi-input",
-            disabled: !writable,
-            value: encodeChannel(channels[key]),
-            onChange: (e) => write(["channels", key], decodeChannel(e.target.value)),
-          },
-            h("option", { value: "follow" }, t("follow")),
-            h("option", { value: "off" }, t("off")),
-            langOptions));
 
       return h("div", { className: "dzi-card" },
         h("span", { className: "dzi-title" }, t("title")),
@@ -133,27 +128,40 @@ window.__ModuleLoader__.load({
           h("select", {
             className: "dzi-input",
             disabled: !writable,
-            value: LANGS.includes(value.language) ? value.language : "zh-CN",
+            value: LANGS.includes(value.language) ? value.language : DEFAULTS.language,
             onChange: (e) => write(["language"], e.target.value),
           }, langOptions)),
-        channelRow("toolDescription"),
-        channelRow("progress"),
-        channelRow("finalReply"),
         h("div", { className: "dzi-row" },
           h("span", { className: "dzi-label" }, t("reminder")),
-          h("input", {
+          h("select", {
             className: "dzi-input",
-            type: "number",
-            min: 0,
-            step: 1,
             disabled: !writable,
-            defaultValue: Number.isInteger(value.reminderEverySteps) ? value.reminderEverySteps : 20,
-            key: String(state.revision),
-            onBlur: (e) => {
-              const n = Number(e.target.value);
-              if (Number.isInteger(n) && n >= 0 && n !== value.reminderEverySteps) write(["reminderEverySteps"], n);
-            },
-          })),
+            value: String(reminder),
+            onChange: (e) => write(["reminderEverySteps"], Number(e.target.value)),
+          }, reminderChoices.map((n) => h("option", { key: n, value: String(n) },
+            n === 0 ? t("reminderOff") : t("reminderEvery", { n }))))),
+        // 恢复默认二次确认：先点「恢复默认」出确认行，再点确认才写入三项默认值。
+        confirmReset
+          ? h("div", { className: "dzi-row" },
+              h("span", { className: "dzi-label" }, t("resetConfirm")),
+              h("span", { className: "dzi-btns" },
+                h("button", {
+                  type: "button", className: "dzi-btn", disabled: !writable,
+                  onClick: () => writeOps([
+                    { op: "set", path: ["enabled"], value: DEFAULTS.enabled },
+                    { op: "set", path: ["language"], value: DEFAULTS.language },
+                    { op: "set", path: ["reminderEverySteps"], value: DEFAULTS.reminderEverySteps },
+                  ]),
+                }, t("resetYes")),
+                h("button", {
+                  type: "button", className: "dzi-btn", disabled: busy,
+                  onClick: () => setConfirmReset(false),
+                }, t("cancel"))))
+          : h("div", { className: "dzi-btns" },
+              h("button", {
+                type: "button", className: "dzi-btn", disabled: !writable,
+                onClick: () => setConfirmReset(true),
+              }, t("reset"))),
         h("div", { className: "dzi-note" }, t("note")));
     }
 
@@ -167,14 +175,13 @@ window.__ModuleLoader__.load({
       if (typeof text !== "string") return null;
       const lang = text.match(/全局语言[= ]\s*(zh-CN|zh-TW|en|auto)/);
       if (!lang) return null;
-      const ch = (label) => {
-        const m = text.match(new RegExp(label + "[：=]\\s*(跟随全局|关闭|zh-CN|zh-TW|en|auto)"));
-        return m ? (m[1] === "跟随全局" ? "follow" : m[1] === "关闭" ? "off" : m[1]) : "follow";
-      };
+      const rem = text.match(/防漂移提醒：(已关闭|每\s*(\d+)\s*步)/);
       return {
         enabled: !/已停用|启用=false/.test(text),
         language: lang[1],
-        tool: ch("工具描述"), progress: ch("进度(?:汇报)?"), reply: ch("最终回复"),
+        reminder: rem ? (rem[1] === "已关闭" ? 0 : Number(rem[2])) : DEFAULTS.reminderEverySteps,
+        // 宿主对裸 reset 只回确认提示；卡片据此出确认/取消按钮（二次确认）。
+        pendingReset: /⚠️ 确认恢复默认/.test(text),
       };
     }
     function nodeText(node) {
@@ -219,24 +226,30 @@ window.__ModuleLoader__.load({
         key: arg, type: "button", className: "dzi-btn", disabled: !canRun,
         "aria-pressed": active === true, onClick: () => run(arg),
       }, label);
-      const channelRow = (label, alias, value) =>
-        h("div", { className: "dzi-row", key: alias },
-          h("span", { className: "dzi-label" }, label),
-          h("span", { className: "dzi-btns" },
-            btn("跟随", alias + "=follow", value === "follow"),
-            btn("关闭", alias + "=off", value === "off"),
-            LANGS.map((l) => btn(LANG_LABEL[l], alias + "=" + l, value === l))));
+      const reminderBtn = (n) => btn(n === 0 ? "关闭" : "每 " + n + " 步", "reminder=" + n, state.reminder === n);
+      if (state.pendingReset) {
+        return h("div", { className: "dzi-card" },
+          h("span", { className: "dzi-title" }, "⚠️ 确认恢复默认？"),
+          failure === null ? null : h("div", { className: "dzi-error" }, failure),
+          h("div", { className: "dzi-note" }, "将恢复为启用、简体中文、防漂移每 20 步，当前设置会被覆盖。"),
+          h("div", { className: "dzi-btns" },
+            btn("确认恢复默认", "reset confirm", false),
+            btn("取消", "status", false)),
+          canRun || busy ? null : h("div", { className: "dzi-note" }, "按钮不可用时可输入 /zh reset confirm 确认，/zh status 取消。"));
+      }
       return h("div", { className: "dzi-card" },
         h("span", { className: "dzi-title" }, "🌐 中文交互 " + (state.enabled ? "✅ 已启用" : "⏸️ 已停用")),
         failure === null ? null : h("div", { className: "dzi-error" }, failure),
         h("div", { className: "dzi-row" },
           h("span", { className: "dzi-label" }, "全局语言"),
           h("span", { className: "dzi-btns" }, LANGS.map((l) => btn(LANG_LABEL[l], l, state.language === l)))),
-        channelRow("工具描述", "tool", state.tool),
-        channelRow("进度汇报", "progress", state.progress),
-        channelRow("最终回复", "reply", state.reply),
-        h("div", { className: "dzi-btns" }, btn(state.enabled ? "停用" : "启用", state.enabled ? "off" : "on", false)),
-        canRun || busy ? null : h("div", { className: "dzi-note" }, "按钮不可用时可输入 /zh en 等命令修改。"));
+        h("div", { className: "dzi-row" },
+          h("span", { className: "dzi-label" }, "防漂移提醒"),
+          h("span", { className: "dzi-btns" }, REMINDERS.map(reminderBtn))),
+        h("div", { className: "dzi-btns" },
+          btn(state.enabled ? "停用" : "启用", state.enabled ? "off" : "on", false),
+          btn("恢复默认", "reset", false)),
+        canRun || busy ? null : h("div", { className: "dzi-note" }, "按钮不可用时可输入 /zh en、/zh reminder=10 等命令修改。"));
     }
 
     // 真错误边界：try/catch 包 createElement 抓不到渲染期抛错，而宿主 keyed
@@ -285,7 +298,9 @@ window.__ModuleLoader__.load({
       //（新会话里命令节点可能不在当前视图）。0.3 无此服务时子 fiber pending，无副作用。
       guard(() => ctx.inject(["commandUi"], (scope) => {
         if (!scope.commandUi || typeof scope.commandUi.decorate !== "function") return;
-        const opt = (id, label, group) => ({ id, label, group: { id: group, label: group } });
+        // SelectOption.group 是 { name, label }（dsh-client-commands 类型定义）；
+        // 恢复默认带原生 confirmation 风险门，确认后才 onSelect 发 reset confirm。
+        const opt = (id, label, group, extra) => Object.assign({ id, label, group: { name: group, label: group } }, extra);
         guard(() => scope.effect(() => scope.commandUi.decorate({
           name: "zh",
           available: () => true,
@@ -299,12 +314,20 @@ window.__ModuleLoader__.load({
               opt("auto", "全局语言：跟随用户", "全局语言"),
               opt("on", "启用中文交互", "开关"),
               opt("off", "停用中文交互", "开关"),
-              opt("tool=follow", "工具描述：跟随全局", "通道"),
-              opt("tool=off", "工具描述：关闭", "通道"),
-              opt("progress=follow", "进度汇报：跟随全局", "通道"),
-              opt("progress=off", "进度汇报：关闭", "通道"),
-              opt("reply=follow", "最终回复：跟随全局", "通道"),
-              opt("reply=off", "最终回复：关闭", "通道"),
+              opt("reminder=0", "防漂移提醒：关闭", "防漂移提醒"),
+              opt("reminder=10", "防漂移提醒：每 10 步", "防漂移提醒"),
+              opt("reminder=20", "防漂移提醒：每 20 步（默认）", "防漂移提醒"),
+              opt("reminder=50", "防漂移提醒：每 50 步", "防漂移提醒"),
+              opt("reset confirm", "恢复默认设置", "恢复默认", {
+                detail: "启用 · 简体中文 · 防漂移每 20 步",
+                confirmation: {
+                  title: "恢复默认设置？",
+                  description: "将恢复为启用、简体中文、防漂移每 20 步，当前设置会被覆盖。",
+                  acknowledgeLabel: "我知道当前设置会被覆盖",
+                  cancelLabel: "取消",
+                  confirmLabel: "恢复默认",
+                },
+              }),
             ],
             onSelect: async (option, session) => {
               const cmds = remoteCommands();

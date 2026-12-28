@@ -32,11 +32,14 @@ function buildConfigSchema() { try { return Schema.object({
   enabled: Schema.boolean().default(true).description('启用中文交互指令').volatile(),
   language: Schema.union(['zh-CN', 'zh-TW', 'en', 'auto']).default('zh-CN')
     .description('全局语言：zh-CN 简体中文 / zh-TW 繁體中文 / en English / auto 跟随用户').volatile(),
+  // 三通道已移除，工具描述/进度/回复统一跟随全局语言。此字段只为兼容旧配置
+  // 保留在 schema 里（0.4 严格校验会拒绝 schema 外的键），不标 volatile 故不进
+  // 配置表单，读入后直接忽略。
   channels: Schema.object({
-    toolDescription: channelSchema().default(true).description('工具描述通道：true 跟随全局，false 关闭，或单独填语言'),
-    progress: channelSchema().default(true).description('进度汇报通道：true 跟随全局，false 关闭，或单独填语言'),
-    finalReply: channelSchema().default(true).description('最终回复通道：true 跟随全局，false 关闭，或单独填语言'),
-  }).default({}).volatile(),
+    toolDescription: channelSchema().default(true),
+    progress: channelSchema().default(true),
+    finalReply: channelSchema().default(true),
+  }).default({}).description('旧版三通道配置，已废弃并忽略'),
   reminderEverySteps: Schema.number().step(1).min(0).default(20)
     .description('防漂移提醒间隔（步）：每 N 步重发一次语言提醒快照，0 关闭').volatile(),
 }) } catch { return undefined } }
@@ -56,7 +59,7 @@ const LANGUAGE_PHRASE = {
   auto: '与用户最近一条消息相同的主要语言（无法判断时用简体中文）',
 }
 
-// 进度汇报模板的字段名随进度通道的语言走；auto 时由模型按所用语言对应翻译。
+// 进度汇报模板的字段名随全局语言走；auto 时由模型按所用语言对应翻译。
 const PROGRESS_LABELS = {
   'zh-CN': ['阶段', '已完成', '当前', '下一步', '阻塞'],
   'zh-TW': ['階段', '已完成', '目前', '下一步', '阻塞'],
@@ -64,7 +67,10 @@ const PROGRESS_LABELS = {
   auto: null,
 }
 
-const CHANNELS = ['toolDescription', 'progress', 'finalReply']
+// 恢复默认的目标值，与 cordis.patch.yml 的默认 config 一致。
+const DEFAULTS = { enabled: true, language: 'zh-CN', reminderEverySteps: 20 }
+// /zh 菜单与命令只提供这四档防漂移间隔；配置文件里仍可写任意非负整数。
+const REMINDER_CHOICES = [0, 10, 20, 50]
 
 const LONG_TASK_INSTRUCTION = [
   '长任务异步化：',
@@ -82,38 +88,6 @@ function assertLanguage(value, field) {
   }
 }
 
-// 把 config 归一化为每个通道的最终语言（null 表示该通道关闭）。
-// 通道值：true = 跟随全局 language；false = 关闭；
-//         'zh-CN' / 'zh-TW' / 'en' / 'auto' = 该通道单独指定语言。
-function resolveChannels({ language = 'zh-CN', channels = {} } = {}) {
-  assertLanguage(language, 'language')
-
-  if (channels === null || typeof channels !== 'object' || Array.isArray(channels)) {
-    throw new TypeError(`${name}: config.channels 必须是对象`)
-  }
-  for (const key of Object.keys(channels)) {
-    if (!CHANNELS.includes(key)) {
-      throw new TypeError(
-        `${name}: config.channels.${key} 不是已知通道（可选：${CHANNELS.join(' / ')}）`,
-      )
-    }
-  }
-
-  const resolved = {}
-  for (const channel of CHANNELS) {
-    const value = channels[channel] ?? true
-    if (value === true) {
-      resolved[channel] = language
-    } else if (value === false) {
-      resolved[channel] = null
-    } else {
-      assertLanguage(value, `channels.${channel}`)
-      resolved[channel] = value
-    }
-  }
-  return resolved
-}
-
 function progressInstruction(language) {
   const labels = PROGRESS_LABELS[language]
   const labelText = labels
@@ -126,26 +100,23 @@ function progressInstruction(language) {
   ]
 }
 
-function buildInstruction(resolved) {
+// 工具描述、进度汇报、最终回复统一用全局语言，不再分通道设置；
+// 固定进度格式（阶段/已完成/当前/下一步/阻塞）保留，字段名随全局语言走。
+function buildInstruction(language) {
   const lines = [
     // 用户在当前会话明确指定的语言优先级最高，覆盖下面的配置。
-    '语言优先级：用户在当前会话明确指定的语言高于以下配置；用户只指定某个通道时只覆盖该通道，未指明范围时适用于全部可见通道；用户之后改口的，以最新指定为准。',
+    '语言优先级：用户在当前会话明确指定的语言高于以下配置；用户之后改口的，以最新指定为准。',
   ]
 
-  const rules = []
-  if (resolved.toolDescription) {
-    rules.push([
-      `工具调用的 \`description\`（含 PTC 的 \`run_code.description\`）用${LANGUAGE_PHRASE[resolved.toolDescription]}，简短说明正在做什么；命令本身不要翻译或改写。`,
-    ])
-  }
-  if (resolved.progress) {
-    rules.push(progressInstruction(resolved.progress))
-  }
-  if (resolved.finalReply) {
-    rules.push([
-      `最终回复用${LANGUAGE_PHRASE[resolved.finalReply]}；代码、命令、路径、日志、报错和技术术语保留原文，术语首次出现且可能有歧义时可加对照译名，但不要逐词翻译。内部思考语言不限。`,
-    ])
-  }
+  const rules = [
+    [
+      `工具调用的 \`description\`（含 PTC 的 \`run_code.description\`）用${LANGUAGE_PHRASE[language]}，简短说明正在做什么；命令本身不要翻译或改写。`,
+    ],
+    progressInstruction(language),
+    [
+      `最终回复用${LANGUAGE_PHRASE[language]}；代码、命令、路径、日志、报错和技术术语保留原文，术语首次出现且可能有歧义时可加对照译名，但不要逐词翻译。内部思考语言不限。`,
+    ],
+  ]
 
   rules.forEach((rule, index) => {
     rule.forEach((line, lineIndex) => {
@@ -166,25 +137,28 @@ function readConfig(config) {
   if (config === null || typeof config !== 'object' || Array.isArray(config)) {
     throw new TypeError(`${name}: config 必须是对象`)
   }
-  const { enabled = true, language, channels, reminderEverySteps = 20, ...unknown } = config
+  // channels 是旧版三通道配置：兼容读入、直接忽略，不校验其内容，
+  // 旧 profile 升级后不会因它报错，也不会再影响输出语言。
+  const { enabled = true, language = 'zh-CN', channels: _legacyChannels, reminderEverySteps = 20, ...unknown } = config
   const unknownKeys = Object.keys(unknown)
   if (unknownKeys.length > 0) {
     throw new TypeError(
-      `${name}: 未知配置项 ${unknownKeys.map((key) => `config.${key}`).join('、')}（可选：enabled / language / channels / reminderEverySteps）`,
+      `${name}: 未知配置项 ${unknownKeys.map((key) => `config.${key}`).join('、')}（可选：enabled / language / reminderEverySteps；channels 为旧版配置，已忽略）`,
     )
   }
   const resolvedEnabled = unwrap(enabled)
   if (typeof resolvedEnabled !== 'boolean') {
     throw new TypeError(`${name}: config.enabled 必须是布尔值`)
   }
+  const resolvedLanguage = unwrap(language) ?? 'zh-CN'
+  assertLanguage(resolvedLanguage, 'language')
   const every = unwrap(reminderEverySteps)
   if (!Number.isInteger(every) || every < 0) {
     throw new TypeError(`${name}: config.reminderEverySteps 必须是非负整数`)
   }
   return {
     enabled: resolvedEnabled,
-    language: unwrap(language),
-    channels: unwrap(channels),
+    language: resolvedLanguage,
     reminderEverySteps: every,
   }
 }
@@ -216,9 +190,9 @@ export function apply(ctx, config = {}) {
     name,
     order: 300,
     text: () => {
-      const current = { ...readConfig(config), ...override, channels: { ...(readConfig(config).channels ?? {}), ...(override.channels ?? {}) } }
+      const current = { ...readConfig(config), ...override }
       if (!current.enabled) return ''
-      const instruction = buildInstruction(resolveChannels(current))
+      const instruction = buildInstruction(current.language)
       const every = current.reminderEverySteps
       if (!every || stepCount < every) return instruction
       const epoch = Math.floor(stepCount / every)
@@ -227,8 +201,8 @@ export function apply(ctx, config = {}) {
   })
 
   // 聊天命令 /zh（命令名只允许小写字母数字_-，中文名注册不了）。
-  // 查看/修改 language 与 channels；写入走宿主 settings 服务持久化，
-  // 不可用时退化为本次运行内的覆盖。不读会话内容、不联网、不进模型历史。
+  // 只管总开关、全局语言、防漂移间隔与恢复默认；写入走宿主 settings 服务
+  // 持久化，不可用时退化为本次运行内的覆盖。不读会话内容、不联网、不进模型历史。
   // 不能在 apply 里直接 ctx.get('commands')：strict 模式只返回已 active 的
   // 服务，apply 时 commands 可能还没就绪，拿到 undefined 就静默漏注册，
   // 表现为 /zh 发送啥也没有（0.4 桌面端实测）。用 ctx.inject 等它就绪；
@@ -237,47 +211,63 @@ export function apply(ctx, config = {}) {
   const registerZh = (commands) => {
   if (!zhRegistered && commands && typeof commands.register === 'function') {
     zhRegistered = true
-    const CHANNEL_ALIAS = { tool: 'toolDescription', progress: 'progress', reply: 'finalReply' }
+    const current = () => ({ ...readConfig(config), ...override })
     const describe = () => {
-      const c = { ...readConfig(config), ...override }
-      const ch = { ...(readConfig(config).channels ?? {}), ...(override.channels ?? {}) }
-      const fmt = (v) => v === false ? '关闭' : v === true || v === undefined ? '跟随全局' : v
+      const c = current()
       return [
-        `🌐 中文交互 ${c.enabled ? '✅ 已启用' : '⏸️ 已停用'} · 全局语言 ${c.language ?? 'zh-CN'}`,
-        `· 工具描述：${fmt(ch.toolDescription)}`,
-        `· 进度汇报：${fmt(ch.progress)}`,
-        `· 最终回复：${fmt(ch.finalReply)}`,
-        '点下方按钮即可修改；也可输入 /zh en、/zh tool=off、/zh off。',
+        `🌐 中文交互 ${c.enabled ? '✅ 已启用' : '⏸️ 已停用'} · 全局语言 ${c.language}`,
+        `· 防漂移提醒：${c.reminderEverySteps ? `每 ${c.reminderEverySteps} 步` : '已关闭'}`,
+        '点下方按钮即可修改；也可输入 /zh en、/zh reminder=10、/zh off、/zh reset。',
       ].join('\n')
+    }
+    // 应用 patch：先写会话覆盖保证即时生效，再尽力持久化。
+    const applyPatch = async (patch) => {
+      Object.assign(override, patch)
+      let persisted = false
+      try {
+        const settings = (typeof ctx.get === 'function' ? safeGet(ctx, 'settings') : null) ?? ctx.settings
+        if (settings && typeof settings.update === 'function') {
+          await settings.update(name, patch)
+          persisted = true
+        }
+      } catch { /* 持久化失败保留会话覆盖 */ }
+      return persisted
     }
     try { commands.register({
       name: 'zh',
-      description: '中文交互设置：查看/修改语言与通道',
-      input: { hint: '[zh-CN|zh-TW|en|auto|on|off|tool=off …]' },
+      description: '中文交互设置：总开关、全局语言、防漂移提醒、恢复默认',
+      input: { hint: '[zh-CN|zh-TW|en|auto|on|off|reminder=<0/10/20/50>|reset]' },
       // 不设 recordInput:false——那会让 command/run 不记录 args，
       // 客户端 commandview 卡片槽拿不到节点投影，/zh 回车看似没反应。
       // args 只是语言设置参数，无隐私内容。
       handler: async ({ rawInput }) => {
         const arg = (rawInput ?? '').trim()
         if (!arg || arg === 'status') return { kind: 'success', text: describe() }
+        // 恢复默认二次确认：裸 reset 只出确认提示，reset confirm 才真正执行。
+        // 菜单侧另有 popupSelect 原生 confirmation，确认后直接发 reset confirm。
+        if (arg === 'reset') {
+          return { kind: 'success', text: `⚠️ 确认恢复默认？将恢复为启用、简体中文、防漂移每 ${DEFAULTS.reminderEverySteps} 步，当前设置会被覆盖。点「确认恢复默认」，或输入 /zh reset confirm；取消请输入 /zh status。\n${describe()}` }
+        }
+        if (arg === 'reset confirm') {
+          const persisted = await applyPatch({ ...DEFAULTS })
+          stepCount = 0
+          return { kind: 'success', text: `已恢复默认${persisted ? '并保存' : '（本次运行有效，未能持久化）'}。\n${describe()}` }
+        }
+        // 旧版三通道参数：明确告知已移除，而不是笼统报参数错误。
+        if (/^(tool|progress|reply)=/.test(arg)) {
+          return { kind: 'error', text: `三通道设置已移除，工具描述、进度汇报与最终回复统一跟随全局语言。\n${describe()}` }
+        }
         const patch = {}
         if (LANGUAGES.includes(arg)) patch.language = arg
         else if (arg === 'on' || arg === 'off') patch.enabled = arg === 'on'
         else {
-          const m = arg.match(/^(tool|progress|reply)=(off|follow|zh-CN|zh-TW|en|auto)$/)
-          if (!m) return { kind: 'error', text: `不认识的参数：${arg}\n${describe()}` }
-          patch.channels = { [CHANNEL_ALIAS[m[1]]]: m[2] === 'off' ? false : m[2] === 'follow' ? true : m[2] }
-        }
-        Object.assign(override, patch)
-        if (patch.channels) override.channels = { ...(override.channels ?? {}), ...patch.channels }
-        let persisted = false
-        try {
-          const settings = (typeof ctx.get === 'function' ? safeGet(ctx, 'settings') : null) ?? ctx.settings
-          if (settings && typeof settings.update === 'function') {
-            await settings.update(name, patch)
-            persisted = true
+          const m = arg.match(/^reminder=(\d+)$/)
+          if (!m || !REMINDER_CHOICES.includes(Number(m[1]))) {
+            return { kind: 'error', text: `不认识的参数：${arg}（防漂移间隔只支持 reminder=${REMINDER_CHOICES.join('|')}）\n${describe()}` }
           }
-        } catch { /* 持久化失败保留会话覆盖 */ }
+          patch.reminderEverySteps = Number(m[1])
+        }
+        const persisted = await applyPatch(patch)
         return { kind: 'success', text: `已更新${persisted ? '并保存' : '（本次运行有效，未能持久化）'}。\n${describe()}` }
       },
     }) } catch { zhRegistered = false /* /zh 注册失败（如宿主命令接口变更）不影响语言指令 */ }

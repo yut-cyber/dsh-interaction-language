@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/DSH-0.3%20%2F%200.4%20%E5%8F%8C%E7%89%88%E6%9C%AC-4c86c5" alt="DSH 0.3 / 0.4 双版本">
-  <img src="https://img.shields.io/badge/version-0.3.7-4c86c5" alt="version 0.3.7">
+  <img src="https://img.shields.io/badge/version-0.3.8-4c86c5" alt="version 0.3.8">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License MIT">
   <img src="https://img.shields.io/badge/%E7%B1%BB%E5%9E%8B-DSH%20%E6%8F%92%E4%BB%B6-lightblue" alt="DSH 插件">
 </p>
@@ -54,7 +54,7 @@ dsh plugin --profile web add "link:/path/to/dsh-zh-interaction"
 
 ## 配置
 
-默认简体中文、三个通道全开，不改任何配置即可用。需要切换时，在聊天里输入 `/zh` 弹出按钮卡片点选修改，也可`/zh zh-TW` 改全局语言、`/zh tool=off` 关单通道、`/zh on|off` 启停（命令名只支持小写英文）；或打开 DSH「插件」页 → 本插件那一行 →「配置」，改完即时生效；也可以改 profile 里该行的 `config`（等价写法）：
+默认启用、简体中文、防漂移每 20 步，不改任何配置即可用。设置只有三项：总开关、全局语言、防漂移提醒间隔。工具描述、进度汇报与最终回复统一跟随全局语言，不再分通道设置（旧版 `channels` 配置会被忽略）。需要切换时，在聊天里输入 `/zh` 弹出菜单点选（全局语言、启停、防漂移 0/10/20/50 步、恢复默认，恢复默认有二次确认），也可 `/zh zh-TW` 改全局语言、`/zh reminder=10` 改防漂移间隔、`/zh on|off` 启停、`/zh reset` 恢复默认（需再确认，命令名只支持小写英文）；或打开 DSH「插件」页 → 本插件那一行 →「配置」，改完即时生效；也可以改 profile 里该行的 `config`（等价写法）：
 
 ```yaml
 config:
@@ -62,17 +62,13 @@ config:
   # 全局语言：zh-CN（简体中文，默认）/ zh-TW（繁體中文）/ en（English）
   # / auto（跟随用户最近一条消息的主要语言，无法判断时用简体中文）。
   language: zh-CN
-  # 三个可见通道的开关：true = 跟随上面的 language；false = 关闭该通道；
-  # 也可以单独填 zh-CN / zh-TW / en / auto，只改这一个通道的语言。
-  channels:
-    toolDescription: true  # 工具调用描述
-    progress: true         # 阶段性进度
-    finalReply: true       # 最终回复
+  # 防漂移提醒间隔（步）：每 N 步重发一次语言提醒，0 关闭。
+  reminderEverySteps: 20
 ```
 
-- 用户在当前会话明确指定的语言优先级高于配置：只指定某个通道时只覆盖该通道，未指明范围时适用于全部可见通道，之后改口以最新指定为准。
-- 进度汇报带模板：多步骤或长任务按需包含「阶段 / 已完成 / 当前 / 下一步 / 阻塞」五项（已完成只写已确认事实，阻塞没有就省略）；短任务一句话说清，不凑模板。模板字段名随进度通道的语言走。
-- 配置写错（未知配置项、未知通道名、语言值不在可选范围内）会直接报错并写明可选值，不会静默失效。
+- 用户在当前会话明确指定的语言优先级高于配置，之后改口以最新指定为准。
+- 进度汇报带固定格式：多步骤或长任务按需包含「阶段 / 已完成 / 当前 / 下一步 / 阻塞」五项（已完成只写已确认事实，阻塞没有就省略）；短任务一句话说清，不凑模板。模板字段名随全局语言走，不用单独设置。
+- 配置写错（未知配置项、语言值不在可选范围内）会直接报错并写明可选值，不会静默失效；旧版 `channels` 配置除外，它会被兼容忽略。
 
 ## 关闭注入
 
