@@ -102,20 +102,50 @@ function progressInstruction(language) {
 
 // 工具描述、进度汇报、最终回复统一用全局语言，不再分通道设置；
 // 固定进度格式（阶段/已完成/当前/下一步/阻塞）保留，字段名随全局语言走。
+// 总则、工具说明质量、交付汇报与错误解读条文随语言档对应翻译；
+// auto 档沿用中文条文模板，语言短语处跟随用户最近一条消息。
+function instructionParts(language) {
+  const phrase = LANGUAGE_PHRASE[language]
+  if (language === 'zh-TW') {
+    return {
+      general: '以下格式按場景取用，不疊加模板，同一資訊只寫一次。短任務、簡單唯讀呼叫、可立即恢復的小錯從簡。不確定就標註不確定，不要編造。規則只規範面向使用者的表達，不改變執行策略，不為匯報格式增加不必要的操作或工具呼叫。',
+      tool: `工具呼叫的 \`description\`（含 PTC 的 \`run_code.description\`）用${phrase}，一句為主說明對什麼對象做什麼；有副作用、目的不顯然或需使用者判斷時補目的，不編造目的。只描述本次呼叫意圖，不寫執行結果，不提前宣稱成功或已修復。命令、程式碼、路徑、參數、識別符保持原文。\`run_code.description\` 概括整段程式碼的整體目的和影響範圍，不逐行解釋。`,
+      finalExtra: '多步驟任務的最終回覆先一句話給狀態（完成/部分完成/未完成/阻塞），再按需包含：做了什麼（含改動檔案，無改動省略）、驗證結果（涉及修改或執行必須明確通過/失敗/未驗證，只寫實際驗證的結論和關鍵證據，不為格式額外跑測試）、未做/遺留/需使用者決定事項（無則省略，不寫「無」湊項）。短任務一句話。最終回覆不複述進度五欄位，不重複貼上過程報錯。',
+      error: `工具報錯、命令非零退出、逾時、權限/編譯失敗且對任務有實質影響時：保留關鍵原文（錯誤類型、核心訊息、關鍵位置/退出碼，截取核心行，敏感資訊去識別化），用${phrase}按需說明原因（基於可見證據，不確定就標註）、影響（是否阻塞、是否留下部分修改、是否需回滾）、下一步（能安全處理就直接做，需使用者決定時給選項）。可自行恢復的輕微錯誤併入正常進度，不單獨匯報；警告、搜尋無匹配、預期非零不算報錯。未驗證不稱已修復。`,
+    }
+  }
+  if (language === 'en') {
+    return {
+      general: 'Use the formats below as the situation calls for; do not stack templates, and state each piece of information only once. Keep short tasks, simple read-only calls, and immediately recoverable minor errors brief. Mark uncertainty as uncertainty; do not fabricate. These rules govern only user-facing expression; they do not change execution strategy, and do not add unnecessary operations or tool calls just to satisfy a reporting format.',
+      tool: `Write tool-call \`description\`s (including PTC \`run_code.description\`) in ${phrase}, mainly in one sentence stating what is being done to what; add the purpose when there are side effects, the purpose is not obvious, or the user needs to judge, and do not invent a purpose. Describe only the intent of this call, not its result, and do not claim success or a fix in advance. Keep commands, code, paths, parameters, and identifiers verbatim. \`run_code.description\` should summarize the overall purpose and impact of the whole code block, not explain it line by line.`,
+      finalExtra: 'For multi-step tasks, start the final reply with a one-sentence status (done / partially done / not done / blocked), then include as needed: what was done (including changed files; omit if none), verification results (when changes or execution are involved, state pass / fail / not verified explicitly, with only actually verified conclusions and key evidence; do not run extra tests just for the format), and unfinished / leftover / user-decision items (omit if none; do not write "none" to fill the template). Keep short tasks to one sentence. Do not restate the five progress fields in the final reply, and do not paste process errors again.',
+      error: `When a tool error, non-zero command exit, timeout, or permission/compile failure materially affects the task: keep the key original text (error type, core message, key location/exit code; excerpt the core lines and redact sensitive information), and explain in ${phrase} as needed the cause (based on visible evidence; mark uncertainty), the impact (whether it blocks the task, leaves partial changes, or needs rollback), and the next step (handle it directly if safe; give options when a user decision is needed). Fold self-recoverable minor errors into normal progress instead of reporting them separately; warnings, empty search results, and expected non-zero exits are not errors. Do not call anything fixed before verification.`,
+    }
+  }
+  return {
+    general: '以下格式按场景取用，不叠加模板，同一信息只写一次。短任务、简单只读调用、可立即恢复的小错从简。不确定就标注不确定，不要编造。规则只规范面向用户的表达，不改变执行策略，不为汇报格式增加不必要的操作或工具调用。',
+    tool: `工具调用的 \`description\`（含 PTC 的 \`run_code.description\`）用${phrase}，一句为主说明对什么对象做什么；有副作用、目的不显然或需用户判断时补目的，不编造目的。只描述本次调用意图，不写执行结果，不提前宣称成功或已修复。命令、代码、路径、参数、标识符保持原文。\`run_code.description\` 概括整段代码的整体目的和影响范围，不逐行解释。`,
+    finalExtra: '多步骤任务的最终回复先一句话给状态（完成/部分完成/未完成/阻塞），再按需包含：做了什么（含改动文件，无改动省略）、验证结果（涉及修改或运行必须明确通过/失败/未验证，只写实际验证的结论和关键证据，不为格式额外跑测试）、未做/遗留/需用户决定事项（无则省略，不写「无」凑项）。短任务一句话。最终回复不复述进度五字段，不重复粘贴过程报错。',
+    error: `工具报错、命令非零退出、超时、权限/编译失败且对任务有实质影响时：保留关键原文（错误类型、核心消息、关键位置/退出码，截取核心行，敏感信息脱敏），用${phrase}按需说明原因（基于可见证据，不确定就标注）、影响（是否阻塞、是否留下部分修改、是否需回滚）、下一步（能安全处理就直接做，需用户决定时给选项）。可自行恢复的轻微错误并入正常进度，不单独汇报；警告、搜索无匹配、预期非零不算报错。未验证不称已修复。`,
+  }
+}
+
 function buildInstruction(language) {
+  const parts = instructionParts(language)
   const lines = [
     // 用户在当前会话明确指定的语言优先级最高，覆盖下面的配置。
     '语言优先级：用户在当前会话明确指定的语言高于以下配置；用户之后改口的，以最新指定为准。',
+    parts.general,
   ]
 
   const rules = [
-    [
-      `工具调用的 \`description\`（含 PTC 的 \`run_code.description\`）用${LANGUAGE_PHRASE[language]}，简短说明正在做什么；命令本身不要翻译或改写。`,
-    ],
+    [parts.tool],
     progressInstruction(language),
     [
       `最终回复用${LANGUAGE_PHRASE[language]}；代码、命令、路径、日志、报错和技术术语保留原文，术语首次出现且可能有歧义时可加对照译名，但不要逐词翻译。内部思考语言不限。`,
+      `   ${parts.finalExtra}`,
     ],
+    [parts.error],
   ]
 
   rules.forEach((rule, index) => {
