@@ -1,6 +1,6 @@
 {
   "name": "dsh-zh-interaction",
-  "version": "0.3.9",
+  "version": "0.3.10",
   "private": true,
   "type": "module",
   "description": "Prompts DSH agents to use Simplified Chinese for visible interactions.",

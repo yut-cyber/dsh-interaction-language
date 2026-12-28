@@ -116,10 +116,24 @@ window.__ModuleLoader__.load({
       }
       return null;
     }
+    // Cordis ctx 是代理：未在 inject 声明的服务，ctx.get 和直接属性访问
+    // ctx[key] 都会抛 "cannot get property ... without inject"（0.4 桌面端
+    // 实测菜单崩溃）。所有服务获取必须走这里，两种读法都包 try/catch；
+    // 也不把 settingsScope 等猜测服务加进 exports.inject——0.3 若无此服务，
+    // fiber 会 pending 永不激活。读不到就降级用 lastKnown，菜单不能崩。
+    function safeService(key) {
+      try {
+        if (hostCtx && typeof hostCtx.get === "function") {
+          const v = hostCtx.get(key);
+          if (v) return v;
+        }
+      } catch { /* 未声明/未就绪，换直接属性读法 */ }
+      try { return (hostCtx && hostCtx[key]) || null; } catch { return null; }
+    }
     async function readCurrentState() {
-      const tryGet = (key) => { try { return hostCtx && typeof hostCtx.get === "function" ? hostCtx.get(key) : null; } catch { return null; } };
+      try {
       for (const key of ["settingsScope", "configForms", "settings"]) {
-        const svc = tryGet(key) || (hostCtx && hostCtx[key]) || null;
+        const svc = safeService(key);
         if (!svc || typeof svc !== "object") continue;
         const direct = normalizeState(svc.value !== undefined ? svc : null);
         if (direct) { rememberState(direct); return lastKnown; }
@@ -133,6 +147,7 @@ window.__ModuleLoader__.load({
           }
         }
       }
+      } catch { /* 读当前值失败只降级标注，绝不让菜单崩 */ }
       return lastKnown;
     }
 
@@ -260,11 +275,9 @@ window.__ModuleLoader__.load({
       // 渲染期抛错会被宿主错误边界吞掉，表现为 /zh 回车没反应。故双重防护。
       // 0.4 关联服务键改 ':' 分隔（remote:commands），旧 '.' 写法经兼容桥仍可加载；
       // inject 保留旧写法以同时兼容 0.3，运行时再多路防御式获取。
-      let remote = null;
-      const tryGet = (key) => { try { return hostCtx && typeof hostCtx.get === "function" ? hostCtx.get(key) : null; } catch { return null; } };
-      remote = tryGet("remote") || (hostCtx && hostCtx.remote) || null;
+      let remote = safeService("remote");
       if (remote && !remote.commands) {
-        const cmds = tryGet("remote:commands") || tryGet("remote.commands");
+        const cmds = safeService("remote:commands") || safeService("remote.commands");
         if (cmds) remote = Object.assign({}, remote, { commands: cmds.execute ? cmds : cmds.commands });
       }
       const canRun = !busy && sessionId && remote && remote.commands && typeof remote.commands.execute === "function";
@@ -329,10 +342,9 @@ window.__ModuleLoader__.load({
     }
 
     function remoteCommands() {
-      const tryGet = (key) => { try { return hostCtx && typeof hostCtx.get === "function" ? hostCtx.get(key) : null; } catch { return null; } };
-      const remote = tryGet("remote") || (hostCtx && hostCtx.remote) || null;
+      const remote = safeService("remote");
       if (remote && remote.commands && typeof remote.commands.execute === "function") return remote.commands;
-      const cmds = tryGet("remote:commands") || tryGet("remote.commands");
+      const cmds = safeService("remote:commands") || safeService("remote.commands");
       if (cmds && typeof cmds.execute === "function") return cmds;
       if (cmds && cmds.commands && typeof cmds.commands.execute === "function") return cmds.commands;
       return null;
