@@ -1,6 +1,43 @@
 export const name = 'dsh-zh-interaction'
 export const inject = ['systemPrompt']
 
+// 可视化配置：DSH >=0.1.7 起，导出的 Config schema 中标 .volatile() 的字段
+// 会被宿主投影到插件配置页自动渲染表单（GPT 假设的 ctx.ui.registerPanel /
+// ctx.config 在 0.3.0-rc.3 不存在）。schemastery 可能无法从插件自身位置解析
+//（link 安装），故多锚点尝试；全部失败则 Config=undefined，插件仍按
+// cordis.patch.yml 的普通 config 工作，只是不出配置表单。
+import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
+
+function loadSchemastery() {
+  const anchors = [import.meta.url]
+  if (process.argv[1]) anchors.push(pathToFileURL(process.argv[1]).href)
+  for (const anchor of anchors) {
+    try {
+      const mod = createRequire(anchor)('@deepseek-ai/schemastery')
+      const schema = mod?.default ?? mod
+      if (schema && typeof schema.object === 'function' && typeof schema.boolean().volatile === 'function') return schema
+    } catch { /* 换下一个锚点 */ }
+  }
+  return null
+}
+
+const Schema = loadSchemastery()
+const channelSchema = () => Schema.union([Schema.boolean(), Schema.union(['zh-CN', 'zh-TW', 'en', 'auto'])])
+function buildConfigSchema() { try { return Schema.object({
+  enabled: Schema.boolean().default(true).description('启用中文交互指令').volatile(),
+  language: Schema.union(['zh-CN', 'zh-TW', 'en', 'auto']).default('zh-CN')
+    .description('全局语言：zh-CN 简体中文 / zh-TW 繁體中文 / en English / auto 跟随用户').volatile(),
+  channels: Schema.object({
+    toolDescription: channelSchema().default(true).description('工具描述通道：true 跟随全局，false 关闭，或单独填语言'),
+    progress: channelSchema().default(true).description('进度汇报通道：true 跟随全局，false 关闭，或单独填语言'),
+    finalReply: channelSchema().default(true).description('最终回复通道：true 跟随全局，false 关闭，或单独填语言'),
+  }).default({}).volatile(),
+  reminderEverySteps: Schema.number().step(1).min(0).default(20)
+    .description('防漂移提醒间隔（步）：每 N 步重发一次语言提醒快照，0 关闭').volatile(),
+}) } catch { return undefined } }
+export const Config = Schema ? buildConfigSchema() : undefined
+
 // 可选语言：
 // - 'zh-CN' 简体中文（默认）
 // - 'zh-TW' 繁體中文
@@ -116,24 +153,64 @@ function buildInstruction(resolved) {
   return lines.join('\n')
 }
 
-export function apply(ctx, config = {}) {
+// volatile 字段在 apply 里收到的是引用（.get() 取值）；无 schema 时是普通值。
+function unwrap(value) {
+  return value && typeof value === 'object' && typeof value.get === 'function' ? value.get() : value
+}
+
+function readConfig(config) {
   if (config === null || typeof config !== 'object' || Array.isArray(config)) {
     throw new TypeError(`${name}: config 必须是对象`)
   }
-  const { enabled = true, language, channels, ...unknown } = config
+  const { enabled = true, language, channels, reminderEverySteps = 20, ...unknown } = config
   const unknownKeys = Object.keys(unknown)
   if (unknownKeys.length > 0) {
     throw new TypeError(
-      `${name}: 未知配置项 ${unknownKeys.map((key) => `config.${key}`).join('、')}（可选：enabled / language / channels）`,
+      `${name}: 未知配置项 ${unknownKeys.map((key) => `config.${key}`).join('、')}（可选：enabled / language / channels / reminderEverySteps）`,
     )
   }
-  if (typeof enabled !== 'boolean') {
+  const resolvedEnabled = unwrap(enabled)
+  if (typeof resolvedEnabled !== 'boolean') {
     throw new TypeError(`${name}: config.enabled 必须是布尔值`)
   }
-  if (!enabled) return
+  const every = unwrap(reminderEverySteps)
+  if (!Number.isInteger(every) || every < 0) {
+    throw new TypeError(`${name}: config.reminderEverySteps 必须是非负整数`)
+  }
+  return {
+    enabled: resolvedEnabled,
+    language: unwrap(language),
+    channels: unwrap(channels),
+    reminderEverySteps: every,
+  }
+}
 
-  const instruction = buildInstruction(resolveChannels({ language, channels }))
+export function apply(ctx, config = {}) {
+  readConfig(config) // 加载期先校验，非法配置尽早报错
 
-  // context() 把注册绑定到当前插件的 Cordis 生命周期，卸载时自动撤销。
-  ctx.systemPrompt.context({ name, order: 300, text: instruction })
+  // 防漂移：systemPrompt.context 的 text 回调每次组装都会执行，文本变化时
+  // 宿主把新快照追加到近期历史（压缩后也会重发）。每 reminderEverySteps 步
+  // 让提醒序号 +1 使文本变化，等于在长会话里周期性把语言指令拉回近处；
+  // 不用 agent/pre-step 注入消息——那会作为 user/message 永久落盘污染历史。
+  let stepCount = 0
+  if (typeof ctx.on === 'function') {
+    ctx.on('agent/pre-step', async (payload, next) => {
+      stepCount += 1
+      return next()
+    })
+  }
+
+  ctx.systemPrompt.context({
+    name,
+    order: 300,
+    text: () => {
+      const current = readConfig(config)
+      if (!current.enabled) return ''
+      const instruction = buildInstruction(resolveChannels(current))
+      const every = current.reminderEverySteps
+      if (!every || stepCount < every) return instruction
+      const epoch = Math.floor(stepCount / every)
+      return `${instruction}\n\n（长会话语言提醒 #${epoch}：继续按以上语言配置输出，不要漂移回英文。）`
+    },
+  })
 }

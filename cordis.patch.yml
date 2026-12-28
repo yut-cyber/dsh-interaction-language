@@ -13,3 +13,5 @@
           toolDescription: true
           progress: true
           finalReply: true
+        # 防漂移：每 N 步重发一次语言提醒，0 关闭。
+        reminderEverySteps: 20
