@@ -5,7 +5,7 @@
 </div>
 
 <p align="center">
-  <img src="assets/banner.png" alt="dsh-interaction-language — язык взаимодействия" width="100%">
+  <img src="assets/banner.webp" alt="dsh-interaction-language — язык взаимодействия" width="100%">
 </p>
 
 <p align="center">
