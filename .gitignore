@@ -16,3 +16,5 @@ __pycache__/
 *.bak*
 *.log
 .dsh-project-memory/
+!/assets/
+!/assets/banner.png
