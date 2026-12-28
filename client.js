@@ -17,18 +17,44 @@ window.__ModuleLoader__.load({
     const NS = "dsh-zh-interaction";
     const ROW_KEY = "dsh-zh-interaction#dsh-zh-interaction";
 
+    // 工具感列表：首屏直接是设置项，无装饰横幅。浅蓝强调 + 强对比文字，
+    // 底色/边框走宿主变量适配深浅主题，强调色固定浅蓝（不用深蓝）。
     const CSS = [
-      ".dzi-card{display:flex;flex-direction:column;gap:10px;font-size:13px;color:var(--dsw-alias-label-primary)}",
-      ".dzi-title{font-weight:600}",
+      ".dzi-card{--dzi-accent:#1f7fd6;--dzi-accent-strong:#0b5cad;--dzi-accent-soft:rgba(86,165,245,.16);--dzi-border:var(--dsw-alias-border-l4,rgba(86,165,245,.35));display:flex;flex-direction:column;font-size:13px;color:var(--dsw-alias-label-primary);border:1px solid var(--dzi-border);border-radius:12px;overflow:hidden;background:var(--dsw-alias-bg-layer-2,transparent)}",
+      ".dzi-cmd{gap:10px;padding:14px}",
+      ".dzi-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;background:var(--dzi-accent-soft)}",
+      ".dzi-title{font-size:14px;font-weight:700;line-height:1.35}",
+      ".dzi-subtitle{margin-top:2px;font-size:12px;line-height:1.45;color:var(--dsw-alias-label-secondary)}",
+      ".dzi-pill{flex:none;padding:3px 10px;border:1px solid var(--dzi-accent);border-radius:999px;background:var(--dsw-alias-bg-layer-2,#fff);color:var(--dzi-accent-strong);font-size:12px;font-weight:600;white-space:nowrap}",
+      ".dzi-pill[data-on=false]{border-color:var(--dzi-border);color:var(--dsw-alias-label-secondary)}",
+      ".dzi-list{display:flex;flex-direction:column}",
+      ".dzi-item{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;padding:12px 14px;border-top:1px solid var(--dzi-border)}",
+      ".dzi-item:first-child{border-top:0}",
+      ".dzi-text{flex:1 1 180px;min-width:0}",
+      ".dzi-name{font-weight:600;line-height:1.4}",
+      ".dzi-desc{margin-top:2px;font-size:12px;line-height:1.5;color:var(--dsw-alias-label-secondary)}",
       ".dzi-row{display:flex;align-items:center;gap:10px}",
       ".dzi-label{flex:1;color:var(--dsw-alias-label-secondary)}",
-      ".dzi-input{background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-primary);border:0.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-sm);padding:4px 8px;font-size:12px}",
-      ".dzi-note{color:var(--dsw-alias-label-tertiary);line-height:1.5}",
-      ".dzi-error{color:var(--dsw-alias-state-error-primary);line-height:1.5}",
+      ".dzi-seg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;border:1px solid var(--dzi-border);border-radius:9px;background:var(--dzi-accent-soft)}",
+      ".dzi-seg button{border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);padding:5px 11px;font-size:12px;line-height:1.3;cursor:pointer}",
+      ".dzi-seg button:hover:not(:disabled){background:rgba(86,165,245,.22)}",
+      ".dzi-seg button[aria-pressed=true]{background:var(--dzi-accent);color:#fff;font-weight:600;box-shadow:0 1px 3px rgba(31,127,214,.45)}",
+      ".dzi-seg button:disabled{opacity:.5;cursor:default}",
+      ".dzi-switch{position:relative;flex:none;width:42px;height:24px;padding:0;border:1px solid var(--dzi-border);border-radius:999px;background:var(--dsw-alias-bg-layer-3,rgba(128,128,128,.25));cursor:pointer;transition:background .15s}",
+      ".dzi-switch span{position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .15s}",
+      ".dzi-switch[aria-checked=true]{background:var(--dzi-accent);border-color:var(--dzi-accent)}",
+      ".dzi-switch[aria-checked=true] span{transform:translateX(18px)}",
+      ".dzi-switch:disabled{opacity:.5;cursor:default}",
+      ".dzi-foot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;padding:10px 14px;border-top:1px solid var(--dzi-border)}",
+      ".dzi-note{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.5}",
+      ".dzi-error{padding:10px 14px;background:rgba(220,60,60,.1);color:var(--dsw-alias-state-error-primary,#c0392b);font-size:12px;line-height:1.5}",
+      ".dzi-alert{padding:10px 14px;background:var(--dzi-accent-soft);color:var(--dsw-alias-label-primary);font-size:12px;line-height:1.5}",
       ".dzi-btns{display:flex;flex-wrap:wrap;gap:6px}",
-      ".dzi-btn{background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-primary);border:0.5px solid var(--dsw-alias-border-l4);border-radius:999px;padding:3px 10px;font-size:12px;cursor:pointer}",
-      ".dzi-btn[aria-pressed=true]{background:var(--dsw-alias-brand-primary,#4c86c5);color:#fff;border-color:transparent}",
+      ".dzi-btn{background:transparent;color:var(--dzi-accent-strong);border:1px solid var(--dzi-accent);border-radius:8px;padding:5px 12px;font-size:12px;font-weight:600;cursor:pointer}",
+      ".dzi-btn:hover:not(:disabled){background:var(--dzi-accent-soft)}",
+      ".dzi-btn[aria-pressed=true]{background:var(--dzi-accent);color:#fff}",
       ".dzi-btn:disabled{opacity:.5;cursor:default}",
+      ".dzi-card button:focus-visible{outline:2px solid var(--dzi-accent);outline-offset:2px}",
     ].join("");
     let cssInjected = false;
     function injectCss() {
@@ -44,8 +70,11 @@ window.__ModuleLoader__.load({
       title: "交互语言",
       summary: "总开关与全局语言（工具描述、进度、回复统一跟随）",
       enabled: "启用交互语言",
+      enabledDesc: "关闭后不再注入语言要求",
       language: "全局语言",
+      languageDesc: "工具描述、进度与回复统一使用",
       reminder: "防漂移提醒",
+      reminderDesc: "长会话中每隔 N 步重申语言要求",
       reminderOff: "关闭",
       reminderEvery: "每 {n} 步",
       current: "当前",
@@ -65,8 +94,11 @@ window.__ModuleLoader__.load({
       title: "Interaction Language",
       summary: "Master switch and global language for all visible output",
       enabled: "Enable interaction language",
+      enabledDesc: "When off, no language instruction is injected",
       language: "Global language",
+      languageDesc: "Used for tool descriptions, progress, and replies",
       reminder: "Anti-drift reminder",
+      reminderDesc: "Restate the language requirement every N steps",
       reminderOff: "Off",
       reminderEvery: "Every {n} steps",
       current: "current",
@@ -160,8 +192,8 @@ window.__ModuleLoader__.load({
       const [confirmReset, setConfirmReset] = React.useState(false);
 
       if (props.view === "summary") return h("span", { className: "dzi-note" }, t("summary"));
-      if (state === undefined) return h("div", { className: "dzi-card" }, h("div", { className: "dzi-note" }, t("unavailable")));
-      if (state.status === "loading") return h("div", { className: "dzi-card" }, h("div", { className: "dzi-note" }, t("loading")));
+      if (state === undefined) return h("div", { className: "dzi-card dzi-cmd" }, h("div", { className: "dzi-note" }, t("unavailable")));
+      if (state.status === "loading") return h("div", { className: "dzi-card dzi-cmd" }, h("div", { className: "dzi-note" }, t("loading")));
 
       // 旧配置里的 channels 直接忽略：三通道已移除，统一跟随全局语言。
       const value = state.value && typeof state.value === "object" ? state.value : {};
@@ -181,43 +213,45 @@ window.__ModuleLoader__.load({
       };
       const write = (path, v) => writeOps([{ op: "set", path, value: v }]);
 
-      const langOptions = LANGS.map((l) => h("option", { key: l, value: l }, mark(LANG_NAME[l], l === currentLanguage, t("current"))));
+      const enabled = value.enabled !== false;
+      // 分段选择：选项首屏全可见、当前项浅蓝实心 + ✓（当前），不用下拉藏选项。
+      const seg = (options, current, onPick) => h("div", { className: "dzi-seg", role: "group" },
+        options.map(([v, label]) => h("button", {
+          key: String(v), type: "button", disabled: !writable,
+          "aria-pressed": v === current, onClick: () => { if (v !== current) onPick(v); },
+        }, mark(label, v === current, t("current")))));
+      const item = (name, desc, control) => h("div", { className: "dzi-item" },
+        h("div", { className: "dzi-text" },
+          h("div", { className: "dzi-name" }, name),
+          h("div", { className: "dzi-desc" }, desc)),
+        control);
 
       return h("div", { className: "dzi-card" },
-        h("span", { className: "dzi-title" }, t("title")),
+        h("div", { className: "dzi-head" },
+          h("div", null,
+            h("div", { className: "dzi-title" }, t("title")),
+            h("div", { className: "dzi-subtitle" }, t("summary"))),
+          h("span", { className: "dzi-pill", "data-on": String(enabled) },
+            "✓ " + t("current") + "：" + t(enabled ? "on" : "off") + " · " + LANG_NAME[currentLanguage])),
         failure === null ? null : h("div", { className: "dzi-error" }, failure),
-        state.writable === true ? null : h("div", { className: "dzi-note" }, t("readOnly")),
-        h("div", { className: "dzi-row" },
-          h("span", { className: "dzi-label" }, t("enabled")),
-          h("input", {
-            type: "checkbox",
-            disabled: !writable,
-            checked: value.enabled !== false,
-            onChange: (e) => write(["enabled"], e.target.checked),
-          }),
-          h("span", { className: "dzi-note" }, "✓ " + t("current") + "：" + t(value.enabled !== false ? "on" : "off"))),
-        h("div", { className: "dzi-row" },
-          h("span", { className: "dzi-label" }, t("language")),
-          h("select", {
-            className: "dzi-input",
-            disabled: !writable,
-            value: currentLanguage,
-            onChange: (e) => write(["language"], e.target.value),
-          }, langOptions)),
-        h("div", { className: "dzi-row" },
-          h("span", { className: "dzi-label" }, t("reminder")),
-          h("select", {
-            className: "dzi-input",
-            disabled: !writable,
-            value: String(reminder),
-            onChange: (e) => write(["reminderEverySteps"], Number(e.target.value)),
-          }, reminderChoices.map((n) => h("option", { key: n, value: String(n) },
-            mark(n === 0 ? t("reminderOff") : t("reminderEvery", { n }), n === reminder, t("current")))))),
+        state.writable === true ? null : h("div", { className: "dzi-alert" }, t("readOnly")),
+        h("div", { className: "dzi-list" },
+          item(t("enabled"), t("enabledDesc"),
+            h("button", {
+              type: "button", className: "dzi-switch", role: "switch",
+              "aria-checked": enabled, "aria-label": t("enabled"), disabled: !writable,
+              onClick: () => write(["enabled"], !enabled),
+            }, h("span", null))),
+          item(t("language"), t("languageDesc"),
+            seg(LANGS.map((l) => [l, LANG_NAME[l]]), currentLanguage, (v) => write(["language"], v))),
+          item(t("reminder"), t("reminderDesc"),
+            seg(reminderChoices.map((n) => [n, n === 0 ? t("reminderOff") : t("reminderEvery", { n })]),
+              reminder, (v) => write(["reminderEverySteps"], v)))),
         // 恢复默认二次确认：先点「恢复默认」出确认行，再点确认才写入三项默认值。
-        confirmReset
-          ? h("div", { className: "dzi-row" },
-              h("span", { className: "dzi-label" }, t("resetConfirm")),
-              h("span", { className: "dzi-btns" },
+        h("div", { className: "dzi-foot" },
+          h("div", { className: "dzi-note" }, confirmReset ? t("resetConfirm") : t("note")),
+          confirmReset
+            ? h("span", { className: "dzi-btns" },
                 h("button", {
                   type: "button", className: "dzi-btn", disabled: !writable,
                   onClick: () => writeOps([
@@ -229,13 +263,11 @@ window.__ModuleLoader__.load({
                 h("button", {
                   type: "button", className: "dzi-btn", disabled: busy,
                   onClick: () => setConfirmReset(false),
-                }, t("cancel"))))
-          : h("div", { className: "dzi-btns" },
-              h("button", {
+                }, t("cancel")))
+            : h("button", {
                 type: "button", className: "dzi-btn", disabled: !writable,
                 onClick: () => setConfirmReset(true),
-              }, t("reset"))),
-        h("div", { className: "dzi-note" }, t("note")));
+              }, t("reset"))));
     }
 
     // /language 命令卡片（/zh 别名同卡）：宿主 CommandResult 只有 text，没有按钮字段；按钮靠客户端
@@ -305,7 +337,7 @@ window.__ModuleLoader__.load({
         ? h("div", { className: "dzi-note" }, "ℹ️ /zh 已迁移至 /language，下次请用 /language。")
         : null;
       if (state.pendingReset) {
-        return h("div", { className: "dzi-card" },
+        return h("div", { className: "dzi-card dzi-cmd" },
           h("span", { className: "dzi-title" }, "⚠️ 确认恢复默认？"),
           migratedNote,
           failure === null ? null : h("div", { className: "dzi-error" }, failure),
@@ -315,7 +347,7 @@ window.__ModuleLoader__.load({
             btn("取消", "status", false)),
           canRun || busy ? null : h("div", { className: "dzi-note" }, "按钮不可用时可输入 /language reset confirm 确认，/language status 取消。"));
       }
-      return h("div", { className: "dzi-card" },
+      return h("div", { className: "dzi-card dzi-cmd" },
         h("span", { className: "dzi-title" }, "🌐 交互语言 " + (state.enabled ? "✅ 已启用" : "⏸️ 已停用")),
         migratedNote,
         failure === null ? null : h("div", { className: "dzi-error" }, failure),

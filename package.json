@@ -1,6 +1,6 @@
 {
   "name": "dsh-zh-interaction",
-  "version": "0.3.11",
+  "version": "0.3.12",
   "private": true,
   "type": "module",
   "description": "Interaction Language for DSH agents: Simplified/Traditional Chinese, English, or follow-user for visible output.",
