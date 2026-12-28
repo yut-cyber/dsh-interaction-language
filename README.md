@@ -25,6 +25,24 @@
 
 > 上表为示意效果；这是提示词软约束，实际表现取决于模型（见「限制」）。
 
+### 工具说明
+
+| 装插件前 | 装插件后 |
+| --- | --- |
+| <img src="assets/before-1-tool.png" width="420" alt="装插件前：工具说明为英文"> | <img src="assets/after-1-tool.png" width="420" alt="装插件后：工具说明为中文"> |
+
+### 错误解读
+
+| 装插件前 | 装插件后 |
+| --- | --- |
+| <img src="assets/before-2-error.png" width="420" alt="装插件前：报错解读"> | <img src="assets/after-2-error.png" width="420" alt="装插件后：中文错误解读"> |
+
+### 交付汇报
+
+| 装插件前 | 装插件后 |
+| --- | --- |
+| <img src="assets/before-3-report.png" width="420" alt="装插件前：交付汇报"> | <img src="assets/after-3-report.png" width="420" alt="装插件后：交付汇报"> |
+
 ## 兼容版本
 
 - **声明兼容**：DSH `>=0.3.0-rc.3 <0.5.0`（`package.json` 的 `engines.dsh`），覆盖 0.3.0-rc.3 与 0.4.0-rc.1。
