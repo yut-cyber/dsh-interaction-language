@@ -1,5 +1,5 @@
 export const name = 'dsh-zh-interaction'
-export const inject = ['systemPrompt']
+export const inject = ['systemPrompt'] // commands/settings 用 ctx.get 可选获取，缺失不拖垮插件
 
 // 可视化配置：DSH >=0.1.7 起，导出的 Config schema 中标 .volatile() 的字段
 // 会被宿主投影到插件配置页自动渲染表单（GPT 假设的 ctx.ui.registerPanel /
@@ -193,6 +193,7 @@ export function apply(ctx, config = {}) {
   // 让提醒序号 +1 使文本变化，等于在长会话里周期性把语言指令拉回近处；
   // 不用 agent/pre-step 注入消息——那会作为 user/message 永久落盘污染历史。
   let stepCount = 0
+  const override = {} // /zh 命令的会话级覆盖（持久化失败时兜底）
   if (typeof ctx.on === 'function') {
     ctx.on('agent/pre-step', async (payload, next) => {
       stepCount += 1
@@ -204,7 +205,7 @@ export function apply(ctx, config = {}) {
     name,
     order: 300,
     text: () => {
-      const current = readConfig(config)
+      const current = { ...readConfig(config), ...override, channels: { ...(readConfig(config).channels ?? {}), ...(override.channels ?? {}) } }
       if (!current.enabled) return ''
       const instruction = buildInstruction(resolveChannels(current))
       const every = current.reminderEverySteps
@@ -213,4 +214,47 @@ export function apply(ctx, config = {}) {
       return `${instruction}\n\n（长会话语言提醒 #${epoch}：继续按以上语言配置输出，不要漂移回英文。）`
     },
   })
+
+  // 聊天命令 /zh（命令名只允许小写字母数字_-，中文名注册不了）。
+  // 查看/修改 language 与 channels；写入走宿主 settings 服务持久化，
+  // 不可用时退化为本次运行内的覆盖。不读会话内容、不联网、不进模型历史。
+  const commands = typeof ctx.get === 'function' ? ctx.get('commands') : ctx.commands
+  if (commands && typeof commands.register === 'function') {
+    const CHANNEL_ALIAS = { tool: 'toolDescription', progress: 'progress', reply: 'finalReply' }
+    const describe = () => {
+      const c = { ...readConfig(config), ...override }
+      const ch = { ...(readConfig(config).channels ?? {}), ...(override.channels ?? {}) }
+      const fmt = (v) => v === false ? '关闭' : v === true || v === undefined ? '跟随全局' : v
+      return `中文交互：启用=${c.enabled} 全局语言=${c.language ?? 'zh-CN'} 工具描述=${fmt(ch.toolDescription)} 进度=${fmt(ch.progress)} 最终回复=${fmt(ch.finalReply)}\n用法：/zh zh-TW|en|auto|zh-CN 改全局语言；/zh tool|progress|reply=off|follow|zh-CN|zh-TW|en|auto 改单通道；/zh on|off 启停`
+    }
+    commands.register({
+      name: 'zh',
+      description: '中文交互设置：查看/修改语言与通道',
+      input: { hint: '[zh-CN|zh-TW|en|auto|on|off|tool=off …]' },
+      recordInput: false,
+      handler: async ({ rawInput }) => {
+        const arg = (rawInput ?? '').trim()
+        if (!arg || arg === 'status') return { kind: 'success', text: describe() }
+        const patch = {}
+        if (LANGUAGES.includes(arg)) patch.language = arg
+        else if (arg === 'on' || arg === 'off') patch.enabled = arg === 'on'
+        else {
+          const m = arg.match(/^(tool|progress|reply)=(off|follow|zh-CN|zh-TW|en|auto)$/)
+          if (!m) return { kind: 'error', text: `不认识的参数：${arg}\n${describe()}` }
+          patch.channels = { [CHANNEL_ALIAS[m[1]]]: m[2] === 'off' ? false : m[2] === 'follow' ? true : m[2] }
+        }
+        Object.assign(override, patch)
+        if (patch.channels) override.channels = { ...(override.channels ?? {}), ...patch.channels }
+        let persisted = false
+        try {
+          const settings = typeof ctx.get === 'function' ? ctx.get('settings') : ctx.settings
+          if (settings && typeof settings.update === 'function') {
+            await settings.update(name, patch)
+            persisted = true
+          }
+        } catch { /* 持久化失败保留会话覆盖 */ }
+        return { kind: 'success', text: `已更新${persisted ? '并保存' : '（本次运行有效，未能持久化）'}。\n${describe()}` }
+      },
+    })
+  }
 }
