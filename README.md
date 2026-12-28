@@ -11,9 +11,9 @@
 
 # dsh-zh-interaction
 
-**让 DSH Agent 用简体中文跟你交互** —— 工具调用描述、阶段性进度、最终回复，全程中文；命令、代码和输出原样保留。
+**让 DSH Agent 优先使用简体中文跟你交互** —— 工具调用描述、阶段性进度、最终回复优先简体中文，同时保留原始命令、代码与输出。默认启用，无需修改预设，不额外发起模型请求。
 
-给 Agent 的 runtime-context 添加简体中文交互指令：工具调用描述（含 PTC 的 `run_code.description`）、阶段性进度和最终回复。插件不读取用户内容、不联网、不写文件，也不修改 preset、persona 或工具 schema。它不会发起额外的模型请求。
+给 Agent 的 runtime-context 添加简体中文交互指令：工具调用描述（含 PTC 的 `run_code.description`）、阶段性进度和最终回复。插件不读取用户内容、不联网、不写文件，也不修改 preset、persona 或工具 schema。
 
 ## 效果对比
 
@@ -51,6 +51,8 @@ dsh plugin --profile web add "link:/path/to/dsh-zh-interaction"
 ```
 
 命令由 DSH 更新 `web` profile 的插件登记，使用本机已有的 pnpm。
+
+**上手路径**：安装 → 在「插件」中确认已启用（提示重启或未热加载时重启 Web 服务并刷新）→ 新建会话选「标准模式」→ 发一个测试任务（见「自测」）→ 需要切换语言时输入 `/zh`。
 
 ## 配置
 
