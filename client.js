@@ -193,17 +193,22 @@ window.__ModuleLoader__.load({
       const sessionId = props.sessionId || node.sessionId;
       // remote 必须在 exports.inject 里声明，未注入时 ctx.get 可能抛错，
       // 渲染期抛错会被宿主错误边界吞掉，表现为 /zh 回车没反应。故双重防护。
+      // 0.4 关联服务键改 ':' 分隔（remote:commands），旧 '.' 写法经兼容桥仍可加载；
+      // inject 保留旧写法以同时兼容 0.3，运行时再多路防御式获取。
       let remote = null;
-      try {
-        remote = hostCtx && typeof hostCtx.get === "function" ? hostCtx.get("remote") : hostCtx && hostCtx.remote;
-      } catch { remote = null; }
+      const tryGet = (key) => { try { return hostCtx && typeof hostCtx.get === "function" ? hostCtx.get(key) : null; } catch { return null; } };
+      remote = tryGet("remote") || (hostCtx && hostCtx.remote) || null;
+      if (remote && !remote.commands) {
+        const cmds = tryGet("remote:commands") || tryGet("remote.commands");
+        if (cmds) remote = Object.assign({}, remote, { commands: cmds.execute ? cmds : cmds.commands });
+      }
       const canRun = !busy && sessionId && remote && remote.commands && typeof remote.commands.execute === "function";
       const run = (arg) => {
         if (!canRun) return;
         setBusy(true); setFailure(null);
         Promise.resolve(remote.commands.execute(sessionId, "/zh " + arg, []))
           .then((res) => {
-            const result = res && res.ok === true ? res.value && res.value.result : null;
+            const result = res && res.ok === true ? (res.value && (res.value.result || res.value)) : (res && (res.result || res));
             if (result && typeof result.text === "string") setOverrideText(result.text);
             else setFailure("修改失败，请改用输入 /zh " + arg);
           })
@@ -237,19 +242,21 @@ window.__ModuleLoader__.load({
     function apply(ctx) {
       hostCtx = ctx;
       injectCss();
-      ctx.effect(() => ctx.locale.register(NS, { zh, en }), "dsh-zh-interaction: copy dictionaries");
-      ctx.slots.inject("plugins.row.config", () =>
-        ctx.slots.register({ name: "plugins.row.config", key: ROW_KEY, locale: NS }, Card));
-      ctx.slots.inject("conversation.chat.commandview", () =>
+      // 任一槽/服务在某个宿主版本缺失或改名时，只降级对应 UI，不拖垮整个客户端半体。
+      const guard = (fn) => { try { return fn(); } catch { return undefined; } };
+      guard(() => ctx.effect(() => ctx.locale.register(NS, { zh, en }), "dsh-zh-interaction: copy dictionaries"));
+      guard(() => ctx.slots.inject("plugins.row.config", () =>
+        ctx.slots.register({ name: "plugins.row.config", key: ROW_KEY, locale: NS }, Card)));
+      guard(() => ctx.slots.inject("conversation.chat.commandview", () =>
         ctx.slots.register({ name: "conversation.chat.commandview", key: "zh", locale: NS }, (props) => {
           // 卡片渲染抛错不能吞掉命令结果：兜底显示结果文本。
           try { return h(ZhCommandCard, props); }
           catch { return h("div", { className: "dzi-note" }, nodeText(props.node || {}) || "中文交互：输入 /zh en 等命令修改。"); }
-        }));
+        })));
     }
 
     exports.apply = apply;
-    exports.inject = ["slots", "locale", "remote", "remote.commands"];
+    exports.inject = ["slots", "locale", "remote", "remote.commands"]; // 0.4 改冒号键，旧写法经兼容桥加载；勿同时声明 remote:commands，0.3 无此服务会卡加载
     exports.name = NS;
     return module.exports;
   },

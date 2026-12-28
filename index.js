@@ -1,5 +1,9 @@
 export const name = 'dsh-zh-interaction'
 export const inject = ['systemPrompt'] // commands/settings 用 ctx.get 可选获取，缺失不拖垮插件
+// 双版本兼容（0.3.0-rc.3 / 0.4.0-rc.1）：0.4 的破坏性变更中与本插件相关的是
+// Cordis 关联服务键 '.'→':'（旧写法经兼容桥仍可加载）与 ctx.on 只收 EventOptions
+// （本插件未传第三参）；commands.register / systemPrompt.context / Config schema
+// 未见变更。运行时仍做防御式获取，任一可选服务缺失只降级该功能、不拖垮插件。
 
 // 可视化配置：DSH >=0.1.7 起，导出的 Config schema 中标 .volatile() 的字段
 // 会被宿主投影到插件配置页自动渲染表单（GPT 假设的 ctx.ui.registerPanel /
@@ -185,6 +189,10 @@ function readConfig(config) {
   }
 }
 
+function safeGet(ctx, key) {
+  try { return ctx.get(key) } catch { return null }
+}
+
 export function apply(ctx, config = {}) {
   readConfig(config) // 加载期先校验，非法配置尽早报错
 
@@ -194,14 +202,17 @@ export function apply(ctx, config = {}) {
   // 不用 agent/pre-step 注入消息——那会作为 user/message 永久落盘污染历史。
   let stepCount = 0
   const override = {} // /zh 命令的会话级覆盖（持久化失败时兜底）
-  if (typeof ctx.on === 'function') {
-    ctx.on('agent/pre-step', async (payload, next) => {
-      stepCount += 1
-      return next()
-    })
-  }
+  try {
+    if (typeof ctx.on === 'function') {
+      ctx.on('agent/pre-step', async (payload, next) => {
+        stepCount += 1
+        return typeof next === 'function' ? next() : undefined
+      })
+    }
+  } catch { /* 防漂移计数不可用时静默降级，语言指令本身不受影响 */ }
 
-  ctx.systemPrompt.context({
+  const systemPrompt = ctx.systemPrompt ?? (typeof ctx.get === 'function' ? safeGet(ctx, 'systemPrompt') : null)
+  if (systemPrompt && typeof systemPrompt.context === 'function') systemPrompt.context({
     name,
     order: 300,
     text: () => {
@@ -218,7 +229,7 @@ export function apply(ctx, config = {}) {
   // 聊天命令 /zh（命令名只允许小写字母数字_-，中文名注册不了）。
   // 查看/修改 language 与 channels；写入走宿主 settings 服务持久化，
   // 不可用时退化为本次运行内的覆盖。不读会话内容、不联网、不进模型历史。
-  const commands = typeof ctx.get === 'function' ? ctx.get('commands') : ctx.commands
+  const commands = (typeof ctx.get === 'function' ? safeGet(ctx, 'commands') : null) ?? ctx.commands
   if (commands && typeof commands.register === 'function') {
     const CHANNEL_ALIAS = { tool: 'toolDescription', progress: 'progress', reply: 'finalReply' }
     const describe = () => {
@@ -233,7 +244,7 @@ export function apply(ctx, config = {}) {
         '点下方按钮即可修改；也可输入 /zh en、/zh tool=off、/zh off。',
       ].join('\n')
     }
-    commands.register({
+    try { commands.register({
       name: 'zh',
       description: '中文交互设置：查看/修改语言与通道',
       input: { hint: '[zh-CN|zh-TW|en|auto|on|off|tool=off …]' },
@@ -255,7 +266,7 @@ export function apply(ctx, config = {}) {
         if (patch.channels) override.channels = { ...(override.channels ?? {}), ...patch.channels }
         let persisted = false
         try {
-          const settings = typeof ctx.get === 'function' ? ctx.get('settings') : ctx.settings
+          const settings = (typeof ctx.get === 'function' ? safeGet(ctx, 'settings') : null) ?? ctx.settings
           if (settings && typeof settings.update === 'function') {
             await settings.update(name, patch)
             persisted = true
@@ -263,6 +274,6 @@ export function apply(ctx, config = {}) {
         } catch { /* 持久化失败保留会话覆盖 */ }
         return { kind: 'success', text: `已更新${persisted ? '并保存' : '（本次运行有效，未能持久化）'}。\n${describe()}` }
       },
-    })
+    }) } catch { /* /zh 注册失败（如宿主命令接口变更）不影响语言指令 */ }
   }
 }
