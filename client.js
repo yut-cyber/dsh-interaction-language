@@ -41,9 +41,9 @@ window.__ModuleLoader__.load({
     }
 
     const zh = {
-      title: "语言交互",
+      title: "交互语言",
       summary: "总开关与全局语言（工具描述、进度、回复统一跟随）",
-      enabled: "启用语言交互",
+      enabled: "启用交互语言",
       language: "全局语言",
       reminder: "防漂移提醒",
       reminderOff: "关闭",
@@ -62,9 +62,9 @@ window.__ModuleLoader__.load({
       note: "改完即时生效，无需重启。用户在会话里明确指定的语言优先于这里。",
     };
     const en = {
-      title: "Language interaction",
+      title: "Interaction Language",
       summary: "Master switch and global language for all visible output",
-      enabled: "Enable language interaction",
+      enabled: "Enable interaction language",
       language: "Global language",
       reminder: "Anti-drift reminder",
       reminderOff: "Off",
@@ -238,13 +238,13 @@ window.__ModuleLoader__.load({
         h("div", { className: "dzi-note" }, t("note")));
     }
 
-    // /zh 命令卡片：宿主 CommandResult 只有 text，没有按钮字段；按钮靠客户端
+    // /language 命令卡片（/zh 别名同卡）：宿主 CommandResult 只有 text，没有按钮字段；按钮靠客户端
     // conversation.chat.commandview 槽（按命令名 keyed 分发）自己渲染，
-    // 点击经 remote.commands.execute 回到宿主 /zh handler 修改配置。
+    // 点击经 remote.commands.execute 回到宿主 /language handler 修改配置。
     // 只解析本命令自己的结果文本，不读会话内容、不联网。
     let hostCtx = null;
     const LANG_LABEL = { "zh-CN": "简体", "zh-TW": "繁體", en: "English", auto: "跟随用户" };
-    function parseZhState(text) {
+    function parseLanguageState(text) {
       if (typeof text !== "string") return null;
       const lang = text.match(/全局语言[= ]\s*(zh-CN|zh-TW|en|auto)/);
       if (!lang) return null;
@@ -255,6 +255,8 @@ window.__ModuleLoader__.load({
         reminder: rem ? (rem[1] === "已关闭" ? 0 : Number(rem[2])) : DEFAULTS.reminderEverySteps,
         // 宿主对裸 reset 只回确认提示；卡片据此出确认/取消按钮（二次确认）。
         pendingReset: /⚠️ 确认恢复默认/.test(text),
+        // 经旧名 /zh 调用时宿主在结果前加迁移提示，卡片里也明示一次。
+        migrated: /已迁移至 \/language/.test(text),
       };
     }
     function nodeText(node) {
@@ -263,16 +265,16 @@ window.__ModuleLoader__.load({
         node.done && node.done.text, node.data && node.data.text];
       return cands.find((v) => typeof v === "string") || "";
     }
-    function ZhCommandCard(props) {
+    function LanguageCommandCard(props) {
       const node = props.node || props.data || {};
       const [overrideText, setOverrideText] = React.useState(null);
       const [busy, setBusy] = React.useState(false);
       const [failure, setFailure] = React.useState(null);
-      const state = parseZhState(overrideText || nodeText(node));
-      if (!state) return h("div", { className: "dzi-note" }, nodeText(node) || "语言交互");
+      const state = parseLanguageState(overrideText || nodeText(node));
+      if (!state) return h("div", { className: "dzi-note" }, nodeText(node) || "交互语言");
       const sessionId = props.sessionId || node.sessionId;
       // remote 必须在 exports.inject 里声明，未注入时 ctx.get 可能抛错，
-      // 渲染期抛错会被宿主错误边界吞掉，表现为 /zh 回车没反应。故双重防护。
+      // 渲染期抛错会被宿主错误边界吞掉，表现为命令回车没反应。故双重防护。
       // 0.4 关联服务键改 ':' 分隔（remote:commands），旧 '.' 写法经兼容桥仍可加载；
       // inject 保留旧写法以同时兼容 0.3，运行时再多路防御式获取。
       let remote = safeService("remote");
@@ -284,13 +286,13 @@ window.__ModuleLoader__.load({
       const run = (arg) => {
         if (!canRun) return;
         setBusy(true); setFailure(null);
-        Promise.resolve(remote.commands.execute(sessionId, "/zh " + arg, []))
+        Promise.resolve(remote.commands.execute(sessionId, "/language " + arg, []))
           .then((res) => {
             const result = res && res.ok === true ? (res.value && (res.value.result || res.value)) : (res && (res.result || res));
             if (result && typeof result.text === "string") setOverrideText(result.text);
-            else setFailure("修改失败，请改用输入 /zh " + arg);
+            else setFailure("修改失败，请改用输入 /language " + arg);
           })
-          .catch(() => setFailure("修改失败，请改用输入 /zh " + arg))
+          .catch(() => setFailure("修改失败，请改用输入 /language " + arg))
           .then(() => setBusy(false));
       };
       rememberState(state);
@@ -299,18 +301,23 @@ window.__ModuleLoader__.load({
         "aria-pressed": active === true, onClick: () => run(arg),
       }, mark(label, active === true));
       const reminderBtn = (n) => btn(n === 0 ? "关闭" : "每 " + n + " 步", "reminder=" + n, state.reminder === n);
+      const migratedNote = state.migrated
+        ? h("div", { className: "dzi-note" }, "ℹ️ /zh 已迁移至 /language，下次请用 /language。")
+        : null;
       if (state.pendingReset) {
         return h("div", { className: "dzi-card" },
           h("span", { className: "dzi-title" }, "⚠️ 确认恢复默认？"),
+          migratedNote,
           failure === null ? null : h("div", { className: "dzi-error" }, failure),
           h("div", { className: "dzi-note" }, "将恢复为启用、简体中文、防漂移每 20 步，当前设置会被覆盖。"),
           h("div", { className: "dzi-btns" },
             btn("确认恢复默认", "reset confirm", false),
             btn("取消", "status", false)),
-          canRun || busy ? null : h("div", { className: "dzi-note" }, "按钮不可用时可输入 /zh reset confirm 确认，/zh status 取消。"));
+          canRun || busy ? null : h("div", { className: "dzi-note" }, "按钮不可用时可输入 /language reset confirm 确认，/language status 取消。"));
       }
       return h("div", { className: "dzi-card" },
-        h("span", { className: "dzi-title" }, "🌐 语言交互 " + (state.enabled ? "✅ 已启用" : "⏸️ 已停用")),
+        h("span", { className: "dzi-title" }, "🌐 交互语言 " + (state.enabled ? "✅ 已启用" : "⏸️ 已停用")),
+        migratedNote,
         failure === null ? null : h("div", { className: "dzi-error" }, failure),
         h("div", { className: "dzi-row" },
           h("span", { className: "dzi-label" }, "全局语言"),
@@ -319,25 +326,25 @@ window.__ModuleLoader__.load({
           h("span", { className: "dzi-label" }, "防漂移提醒"),
           h("span", { className: "dzi-btns" }, REMINDERS.map(reminderBtn))),
         h("div", { className: "dzi-btns" },
-          btn("启用语言交互", "on", state.enabled),
-          btn("停用语言交互", "off", !state.enabled),
+          btn("启用交互语言", "on", state.enabled),
+          btn("停用交互语言", "off", !state.enabled),
           btn("恢复默认", "reset", false)),
-        canRun || busy ? null : h("div", { className: "dzi-note" }, "按钮不可用时可输入 /zh en、/zh reminder=10 等命令修改。"));
+        canRun || busy ? null : h("div", { className: "dzi-note" }, "按钮不可用时可输入 /language en、/language reminder=10 等命令修改。"));
     }
 
     // 真错误边界：try/catch 包 createElement 抓不到渲染期抛错，而宿主 keyed
     // 槽的条目一崩就 abdicate 成空锚点、连 GenericCommandCard fallback 都不出
-    //（0.4 桌面端实测 /zh 回车消失）。边界内崩溃改为显示结果文本。
-    class ZhCardBoundary extends React.Component {
+    //（0.4 桌面端实测命令回车消失）。边界内崩溃改为显示结果文本。
+    class LanguageCardBoundary extends React.Component {
       constructor(props) { super(props); this.state = { failed: false }; }
       static getDerivedStateFromError() { return { failed: true }; }
       componentDidCatch() {}
       render() {
         if (this.state.failed) {
           return h("div", { className: "dzi-note" },
-            nodeText(this.props.node || {}) || "语言交互：输入 /zh en 等命令修改。");
+            nodeText(this.props.node || {}) || "交互语言：输入 /language en 等命令修改。");
         }
-        return h(ZhCommandCard, this.props);
+        return h(LanguageCommandCard, this.props);
       }
     }
 
@@ -361,24 +368,26 @@ window.__ModuleLoader__.load({
         guard(() => scope.effect(() => scope.locale.register(NS, { zh, en }), "dsh-zh-interaction: copy dictionaries"));
         guard(() => scope.slots.inject("plugins.row.config", () =>
           scope.slots.register({ name: "plugins.row.config", key: ROW_KEY, locale: NS }, Card)));
-        // key 必须是命令名 zh（宿主按 command.name 分发），不是插件名；
-        // 不声明 locale：卡片不用 t，少一个渲染期装配失败点。
-        guard(() => scope.slots.inject("conversation.chat.commandview", () =>
-          scope.slots.register({ name: "conversation.chat.commandview", key: "zh" }, ZhCardBoundary)));
+        // key 必须是命令名（宿主按 command.name 分发），不是插件名；
+        // /language 与旧名 /zh 都注册同一张卡。 不声明 locale：卡片不用 t，
+        // 少一个渲染期装配失败点。
+        guard(() => scope.slots.inject("conversation.chat.commandview", () => {
+          scope.slots.register({ name: "conversation.chat.commandview", key: "language" }, LanguageCardBoundary);
+          scope.slots.register({ name: "conversation.chat.commandview", key: "zh" }, LanguageCardBoundary);
+        }));
       }));
-      // 0.4 的 commandUi.decorate：裸 /zh 回车直接弹选项，不依赖 transcript 卡片
+      // 0.4 的 commandUi.decorate：裸 /language（及旧名 /zh）回车直接弹选项，不依赖 transcript 卡片
       //（新会话里命令节点可能不在当前视图）。0.3 无此服务时子 fiber pending，无副作用。
       guard(() => ctx.inject(["commandUi"], (scope) => {
         if (!scope.commandUi || typeof scope.commandUi.decorate !== "function") return;
         // SelectOption.group 是 { name, label }（dsh-client-commands 类型定义）；
         // 恢复默认带原生 confirmation 风险门，确认后才 onSelect 发 reset confirm。
         const opt = (id, label, group, extra) => Object.assign({ id, label, group: { name: group, label: group } }, extra);
-        guard(() => scope.effect(() => scope.commandUi.decorate({
-          name: "zh",
+        const popupSpec = (placeholder) => ({
           available: () => true,
           ui: {
             kind: "popupSelect",
-            searchLabels: () => ({ placeholder: "选择语言交互设置", empty: "无匹配选项", noResults: "无匹配选项" }),
+            searchLabels: () => ({ placeholder, empty: "无匹配选项", noResults: "无匹配选项" }),
             options: async () => {
               const cur = await readCurrentState();
               const curOpt = (id, label, group, active, extra) =>
@@ -388,8 +397,8 @@ window.__ModuleLoader__.load({
               curOpt("zh-TW", "全局语言：繁體中文", "全局语言", cur.language === "zh-TW"),
               curOpt("en", "全局语言：English", "全局语言", cur.language === "en"),
               curOpt("auto", "全局语言：跟随用户", "全局语言", cur.language === "auto"),
-              curOpt("on", "启用语言交互", "开关", cur.enabled),
-              curOpt("off", "停用语言交互", "开关", !cur.enabled),
+              curOpt("on", "启用交互语言", "开关", cur.enabled),
+              curOpt("off", "停用交互语言", "开关", !cur.enabled),
               curOpt("reminder=0", "防漂移提醒：关闭", "防漂移提醒", cur.reminderEverySteps === 0),
               curOpt("reminder=10", "防漂移提醒：每 10 步", "防漂移提醒", cur.reminderEverySteps === 10),
               curOpt("reminder=20", "防漂移提醒：每 20 步", "防漂移提醒", cur.reminderEverySteps === 20),
@@ -411,9 +420,9 @@ window.__ModuleLoader__.load({
               const sessionId = session && (session.sessionId || session.id);
               let parsed = null;
               if (cmds && sessionId) {
-                const res = await cmds.execute(sessionId, "/zh " + option.id, []);
+                const res = await cmds.execute(sessionId, "/language " + option.id, []);
                 const result = res && res.ok === true ? (res.value && (res.value.result || res.value)) : (res && (res.result || res));
-                parsed = result && typeof result.text === "string" ? parseZhState(result.text) : null;
+                parsed = result && typeof result.text === "string" ? parseLanguageState(result.text) : null;
               }
               // 记下新状态，下次打开菜单 ✓（当前）跟得上；拿不到结果文本时按所选项推算。
               if (parsed) rememberState(parsed);
@@ -423,7 +432,14 @@ window.__ModuleLoader__.load({
               else if (option.id === "reset confirm") rememberState({ ...DEFAULTS });
             },
           },
-        }), "dsh-zh-interaction: /zh popup"));
+        });
+        guard(() => scope.effect(() => scope.commandUi.decorate(
+          { name: "language", ...popupSpec("选择交互语言设置") }),
+          "dsh-zh-interaction: /language popup"));
+        // 旧名 /zh 同样弹菜单，占位文案提示迁移；点选后走 /language 执行。
+        guard(() => scope.effect(() => scope.commandUi.decorate(
+          { name: "zh", ...popupSpec("已迁移至 /language · 选择交互语言设置") }),
+          "dsh-zh-interaction: /zh alias popup"));
       }));
     }
 

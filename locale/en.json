@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Simplified Chinese agent interaction",
-    "description": "When enabled, prompts agents to write tool-call descriptions (including PTC run_code), progress updates, and final replies in Simplified Chinese. It does not rewrite tool output, add model requests, or enforce compliance. Turn it off in Plugins."
+    "title": "Interaction Language",
+    "description": "Sets the agent interaction language (Simplified Chinese / Traditional Chinese / English / follow user; Simplified Chinese by default) for tool-call descriptions (including PTC run_code), progress updates, and final replies. It does not rewrite tool output, add model requests, or enforce compliance. Turn it off in Plugins, or adjust with the /language command."
   }
 }
