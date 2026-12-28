@@ -191,7 +191,12 @@ window.__ModuleLoader__.load({
       const state = parseZhState(overrideText || nodeText(node));
       if (!state) return h("div", { className: "dzi-note" }, nodeText(node) || "中文交互");
       const sessionId = props.sessionId || node.sessionId;
-      const remote = hostCtx && typeof hostCtx.get === "function" ? hostCtx.get("remote") : hostCtx && hostCtx.remote;
+      // remote 必须在 exports.inject 里声明，未注入时 ctx.get 可能抛错，
+      // 渲染期抛错会被宿主错误边界吞掉，表现为 /zh 回车没反应。故双重防护。
+      let remote = null;
+      try {
+        remote = hostCtx && typeof hostCtx.get === "function" ? hostCtx.get("remote") : hostCtx && hostCtx.remote;
+      } catch { remote = null; }
       const canRun = !busy && sessionId && remote && remote.commands && typeof remote.commands.execute === "function";
       const run = (arg) => {
         if (!canRun) return;
@@ -236,11 +241,15 @@ window.__ModuleLoader__.load({
       ctx.slots.inject("plugins.row.config", () =>
         ctx.slots.register({ name: "plugins.row.config", key: ROW_KEY, locale: NS }, Card));
       ctx.slots.inject("conversation.chat.commandview", () =>
-        ctx.slots.register({ name: "conversation.chat.commandview", key: "zh", locale: NS }, ZhCommandCard));
+        ctx.slots.register({ name: "conversation.chat.commandview", key: "zh", locale: NS }, (props) => {
+          // 卡片渲染抛错不能吞掉命令结果：兜底显示结果文本。
+          try { return h(ZhCommandCard, props); }
+          catch { return h("div", { className: "dzi-note" }, nodeText(props.node || {}) || "中文交互：输入 /zh en 等命令修改。"); }
+        }));
     }
 
     exports.apply = apply;
-    exports.inject = ["slots", "locale"];
+    exports.inject = ["slots", "locale", "remote", "remote.commands"];
     exports.name = NS;
     return module.exports;
   },

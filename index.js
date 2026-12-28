@@ -237,7 +237,9 @@ export function apply(ctx, config = {}) {
       name: 'zh',
       description: '中文交互设置：查看/修改语言与通道',
       input: { hint: '[zh-CN|zh-TW|en|auto|on|off|tool=off …]' },
-      recordInput: false,
+      // 不设 recordInput:false——那会让 command/run 不记录 args，
+      // 客户端 commandview 卡片槽拿不到节点投影，/zh 回车看似没反应。
+      // args 只是语言设置参数，无隐私内容。
       handler: async ({ rawInput }) => {
         const arg = (rawInput ?? '').trim()
         if (!arg || arg === 'status') return { kind: 'success', text: describe() }
