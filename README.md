@@ -1,19 +1,56 @@
+<p align="center">
+  <img src="assets/banner.png" alt="dsh-zh-interaction — Agent 简体中文交互" width="100%">
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/DSH-0.3.0--rc.3%20%E5%A3%B0%E6%98%8E%E5%85%BC%E5%AE%B9-4c86c5" alt="DSH 0.3.0-rc.3 声明兼容">
+  <img src="https://img.shields.io/badge/version-0.1.0-4c86c5" alt="version 0.1.0">
+  <img src="https://img.shields.io/badge/license-MIT-green" alt="License MIT">
+  <img src="https://img.shields.io/badge/%E7%B1%BB%E5%9E%8B-DSH%20%E6%8F%92%E4%BB%B6-lightblue" alt="DSH 插件">
+</p>
+
 # dsh-zh-interaction
 
-给 Agent 的 runtime-context 添加简体中文交互指令：工具调用描述（含 PTC 的 `run_code.description`）、阶段性进度和最终回复。插件不读取用户内容、不联网、不写文件，也不修改 preset、persona 或工具 schema。它不会发起额外的模型请求。仅声明兼容 DSH `0.3.0-rc.3`。
+**让 DSH Agent 用简体中文跟你交互** —— 工具调用描述、阶段性进度、最终回复，全程中文；命令、代码和输出原样保留。
+
+给 Agent 的 runtime-context 添加简体中文交互指令：工具调用描述（含 PTC 的 `run_code.description`）、阶段性进度和最终回复。插件不读取用户内容、不联网、不写文件，也不修改 preset、persona 或工具 schema。它不会发起额外的模型请求。
+
+## 效果对比
+
+| 场景 | 未启用 | 启用后 |
+| --- | --- | --- |
+| 工具调用描述 | `Run node --version to check the version` | `运行 node --version 检查 Node 版本` |
+| 阶段性进度 | `Second command done, running the third...` | `第二条命令已完成，正在运行第三条……` |
+| 最终回复 | 英文汇报（或中英混排） | 简体中文汇报，命令与输出原样保留 |
+
+> 上表为示意效果；这是提示词软约束，实际表现取决于模型（见「限制」）。
+
+## 兼容版本
+
+- **声明兼容**：DSH `0.3.0-rc.3`（`package.json` 的 `engines.dsh`）。
+- 更新的 DSH 版本（包括 0.4.x 系列）尚未声明兼容，升级前请先自测；验证通过后再更新声明。
 
 ## 安装与卸载
 
+从 GitHub 安装（推荐）：
+
 ```sh
-COREPACK_ENABLE_NETWORK=0 COREPACK_DEFAULT_TO_LATEST=0 \
-  npm_config_offline=true npm_config_ignore_scripts=true \
-  dsh plugin --profile web add "link:/data/tianyu/dsh-zh-interaction"
-COREPACK_ENABLE_NETWORK=0 COREPACK_DEFAULT_TO_LATEST=0 \
-  npm_config_offline=true npm_config_ignore_scripts=true \
-  dsh plugin --profile web remove dsh-zh-interaction
+dsh plugin --profile web add github:yut-cyber/dsh-zh-interaction
 ```
 
-命令由 DSH 更新 `web` profile 的插件登记，使用本机已有的 pnpm；缺少本地缓存时离线命令可能失败。若移动源码目录，安装时改用新的绝对路径；已链接安装时保留源码目录。
+卸载：
+
+```sh
+dsh plugin --profile web remove dsh-zh-interaction
+```
+
+本地开发时也可以链接本地源码目录安装（把路径换成你自己的克隆位置；已链接安装时请保留源码目录，移动后需重新安装）：
+
+```sh
+dsh plugin --profile web add "link:/path/to/dsh-zh-interaction"
+```
+
+命令由 DSH 更新 `web` profile 的插件登记，使用本机已有的 pnpm。
 
 ## 关闭注入
 
@@ -32,3 +69,7 @@ COREPACK_ENABLE_NETWORK=0 COREPACK_DEFAULT_TO_LATEST=0 \
 ## 限制
 
 这是提示词软约束，不改变没有 `description` 字段的工具，也不翻译 DSH 固定标题。禁用了可选 runtime-context 的作用域（例如内置「聊天模式」）不接收本指令。长任务中模型仍可能漂移；可在当前任务中重申要求，或将来另行评估改用每轮首步的 `agent/pre-step` 提醒。卸载后不再注入，但不会改写历史会话记录。
+
+## License
+
+[MIT](LICENSE)
