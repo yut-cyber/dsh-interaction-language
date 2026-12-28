@@ -3,3 +3,13 @@
       name: dsh-zh-interaction
       config:
         enabled: true
+        # 全局语言：zh-CN（简体中文，默认）/ zh-TW（繁體中文）/ en（English）
+        # / auto（跟随用户最近一条消息的主要语言，无法判断时用简体中文）。
+        # 用户在当前会话明确指定的语言优先级高于此配置。
+        language: zh-CN
+        # 三个可见通道的开关。true = 跟随上面的 language；false = 关闭该通道；
+        # 也可以单独填 zh-CN / zh-TW / en / auto，只改这一个通道的语言。
+        channels:
+          toolDescription: true
+          progress: true
+          finalReply: true

@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/DSH-0.3.0--rc.3%20%E5%A3%B0%E6%98%8E%E5%85%BC%E5%AE%B9-4c86c5" alt="DSH 0.3.0-rc.3 声明兼容">
-  <img src="https://img.shields.io/badge/version-0.1.0-4c86c5" alt="version 0.1.0">
+  <img src="https://img.shields.io/badge/version-0.2.0-4c86c5" alt="version 0.2.0">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License MIT">
   <img src="https://img.shields.io/badge/%E7%B1%BB%E5%9E%8B-DSH%20%E6%8F%92%E4%BB%B6-lightblue" alt="DSH 插件">
 </p>
@@ -51,6 +51,28 @@ dsh plugin --profile web add "link:/path/to/dsh-zh-interaction"
 ```
 
 命令由 DSH 更新 `web` profile 的插件登记，使用本机已有的 pnpm。
+
+## 配置
+
+默认简体中文、三个通道全开，不改任何配置即可用。需要切换时，改插件自身的 `cordis.patch.yml` 中 `config`，重新加载插件或重启 Web 服务后生效：
+
+```yaml
+config:
+  enabled: true
+  # 全局语言：zh-CN（简体中文，默认）/ zh-TW（繁體中文）/ en（English）
+  # / auto（跟随用户最近一条消息的主要语言，无法判断时用简体中文）。
+  language: zh-CN
+  # 三个可见通道的开关：true = 跟随上面的 language；false = 关闭该通道；
+  # 也可以单独填 zh-CN / zh-TW / en / auto，只改这一个通道的语言。
+  channels:
+    toolDescription: true  # 工具调用描述
+    progress: true         # 阶段性进度
+    finalReply: true       # 最终回复
+```
+
+- 用户在当前会话明确指定的语言优先级高于配置：只指定某个通道时只覆盖该通道，未指明范围时适用于全部可见通道，之后改口以最新指定为准。
+- 进度汇报带模板：多步骤或长任务按需包含「阶段 / 已完成 / 当前 / 下一步 / 阻塞」五项（已完成只写已确认事实，阻塞没有就省略）；短任务一句话说清，不凑模板。模板字段名随进度通道的语言走。
+- 配置写错（未知配置项、未知通道名、语言值不在可选范围内）会直接报错并写明可选值，不会静默失效。
 
 ## 关闭注入
 
