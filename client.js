@@ -115,10 +115,10 @@ window.__ModuleLoader__.load({
       note: "Changes apply immediately. A language the user specifies in-session wins.",
     };
 
-    const LANGS = ["zh-CN", "zh-TW", "en", "auto"];
+    const LANGS = ["zh-CN", "zh-TW", "en", "ja", "ko", "es", "fr", "de", "pt", "ru", "auto"];
     const REMINDERS = [0, 10, 20, 50]; // 菜单/配置页只提供这四档；配置文件可写任意非负整数
     const DEFAULTS = { enabled: true, language: "zh-CN", reminderEverySteps: 20 };
-    const LANG_NAME = { "zh-CN": "简体中文", "zh-TW": "繁體中文", en: "English", auto: "跟随用户" };
+    const LANG_NAME = { "zh-CN": "简体中文", "zh-TW": "繁體中文", en: "English", ja: "日本語", ko: "한국어", es: "Español", fr: "Français", de: "Deutsch", pt: "Português", ru: "Русский", auto: "跟随用户" };
     // 当前值标注统一格式：✓ 前缀 +（当前）后缀，不标（默认）。
     function mark(label, active, word) {
       return active ? "✓ " + label + "（" + (word || "当前") + "）" : label;
@@ -275,10 +275,10 @@ window.__ModuleLoader__.load({
     // 点击经 remote.commands.execute 回到宿主 /language handler 修改配置。
     // 只解析本命令自己的结果文本，不读会话内容、不联网。
     let hostCtx = null;
-    const LANG_LABEL = { "zh-CN": "简体", "zh-TW": "繁體", en: "English", auto: "跟随用户" };
+    const LANG_LABEL = { "zh-CN": "简体", "zh-TW": "繁體", en: "English", ja: "日本語", ko: "한국어", es: "Español", fr: "Français", de: "Deutsch", pt: "Português", ru: "Русский", auto: "跟随用户" };
     function parseLanguageState(text) {
       if (typeof text !== "string") return null;
-      const lang = text.match(/全局语言[= ]\s*(zh-CN|zh-TW|en|auto)/);
+      const lang = text.match(/全局语言[= ]\s*(zh-CN|zh-TW|en|ja|ko|es|fr|de|pt|ru|auto)/);
       if (!lang) return null;
       const rem = text.match(/防漂移提醒：(已关闭|每\s*(\d+)\s*步)/);
       return {
@@ -428,6 +428,13 @@ window.__ModuleLoader__.load({
               curOpt("zh-CN", "全局语言：简体中文", "全局语言", cur.language === "zh-CN"),
               curOpt("zh-TW", "全局语言：繁體中文", "全局语言", cur.language === "zh-TW"),
               curOpt("en", "全局语言：English", "全局语言", cur.language === "en"),
+              curOpt("ja", "全局语言：日本語", "全局语言", cur.language === "ja"),
+              curOpt("ko", "全局语言：한국어", "全局语言", cur.language === "ko"),
+              curOpt("es", "全局语言：Español", "全局语言", cur.language === "es"),
+              curOpt("fr", "全局语言：Français", "全局语言", cur.language === "fr"),
+              curOpt("de", "全局语言：Deutsch", "全局语言", cur.language === "de"),
+              curOpt("pt", "全局语言：Português", "全局语言", cur.language === "pt"),
+              curOpt("ru", "全局语言：Русский", "全局语言", cur.language === "ru"),
               curOpt("auto", "全局语言：跟随用户", "全局语言", cur.language === "auto"),
               curOpt("on", "启用交互语言", "开关", cur.enabled),
               curOpt("off", "停用交互语言", "开关", !cur.enabled),

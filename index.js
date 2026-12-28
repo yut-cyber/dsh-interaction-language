@@ -27,11 +27,11 @@ function loadSchemastery() {
 }
 
 const Schema = loadSchemastery()
-const channelSchema = () => Schema.union([Schema.boolean(), Schema.union(['zh-CN', 'zh-TW', 'en', 'auto'])])
+const channelSchema = () => Schema.union([Schema.boolean(), Schema.union(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'pt', 'ru', 'auto'])])
 function buildConfigSchema() { try { return Schema.object({
   enabled: Schema.boolean().default(true).description('启用交互语言指令').volatile(),
-  language: Schema.union(['zh-CN', 'zh-TW', 'en', 'auto']).default('zh-CN')
-    .description('全局语言：zh-CN 简体中文 / zh-TW 繁體中文 / en English / auto 跟随用户').volatile(),
+  language: Schema.union(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'pt', 'ru', 'auto']).default('zh-CN')
+    .description('全局语言：zh-CN 简体中文 / zh-TW 繁體中文 / en English / ja 日本語 / ko 한국어 / es Español / fr Français / de Deutsch / pt Português / ru Русский / auto 跟随用户').volatile(),
   // 三通道已移除，工具描述/进度/回复统一跟随全局语言。此字段只为兼容旧配置
   // 保留在 schema 里（0.4 严格校验会拒绝 schema 外的键），不标 volatile 故不进
   // 配置表单，读入后直接忽略。
@@ -49,13 +49,22 @@ export const Config = Schema ? buildConfigSchema() : undefined
 // - 'zh-CN' 简体中文（默认）
 // - 'zh-TW' 繁體中文
 // - 'en'    English
+// - 'ja' 日本語 / 'ko' 한국어 / 'es' Español / 'fr' Français
+// - 'de' Deutsch / 'pt' Português / 'ru' Русский
 // - 'auto'  跟随用户最近一条消息的主要语言，无法判断时用简体中文
-const LANGUAGES = ['zh-CN', 'zh-TW', 'en', 'auto']
+const LANGUAGES = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'pt', 'ru', 'auto']
 
 const LANGUAGE_PHRASE = {
   'zh-CN': '简体中文',
   'zh-TW': '繁體中文',
   en: 'English',
+  ja: '日本語',
+  ko: '한국어',
+  es: 'español',
+  fr: 'français',
+  de: 'Deutsch',
+  pt: 'português',
+  ru: 'русский язык',
   auto: '与用户最近一条消息相同的主要语言（无法判断时用简体中文）',
 }
 
@@ -64,6 +73,13 @@ const PROGRESS_LABELS = {
   'zh-CN': ['阶段', '已完成', '当前', '下一步', '阻塞'],
   'zh-TW': ['階段', '已完成', '目前', '下一步', '阻塞'],
   en: ['Stage', 'Done', 'Current', 'Next', 'Blocked'],
+  ja: ['段階', '完了', '現在', '次', 'ブロッカー'],
+  ko: ['단계', '완료', '현재', '다음', '차단'],
+  es: ['Etapa', 'Hecho', 'Actual', 'Siguiente', 'Bloqueo'],
+  fr: ['Étape', 'Fait', 'En cours', 'Suivant', 'Blocage'],
+  de: ['Phase', 'Erledigt', 'Aktuell', 'Nächster Schritt', 'Blocker'],
+  pt: ['Etapa', 'Concluído', 'Atual', 'Próximo', 'Bloqueio'],
+  ru: ['Этап', 'Готово', 'Сейчас', 'Далее', 'Блокер'],
   auto: null,
 }
 
@@ -88,8 +104,17 @@ function assertLanguage(value, field) {
   }
 }
 
+const EN_SCAFFOLD = ['en', 'ja', 'ko', 'es', 'fr', 'de', 'pt', 'ru']
 function progressInstruction(language) {
   const labels = PROGRESS_LABELS[language]
+  if (EN_SCAFFOLD.includes(language)) {
+    const labelText = labels.map((label) => `「${label}」`).join('')
+    return [
+      `Write progress updates in ${LANGUAGE_PHRASE[language]}; do not use empty filler, and do not repeat what the previous update already said.`,
+      `   For multi-step or long tasks, include as needed the five fields ${labelText}: stage = where things stand; done = only confirmed facts and results, never present the unverified as done; current = what is being done now; next = what comes next; blocked = only when there is a blocker, risk, or user decision needed, otherwise omit it.`,
+      '   Keep short tasks to one sentence; do not list all five fields just to fill the template.',
+    ]
+  }
   const labelText = labels
     ? labels.map((label) => `「${label}」`).join('')
     : '与所用语言对应的「阶段 / 已完成 / 当前 / 下一步 / 阻塞」（如 Stage / Done / Current / Next / Blocked）'
@@ -114,7 +139,7 @@ function instructionParts(language) {
       error: `工具報錯、命令非零退出、逾時、權限/編譯失敗且對任務有實質影響時：保留關鍵原文（錯誤類型、核心訊息、關鍵位置/退出碼，截取核心行，敏感資訊去識別化），用${phrase}按需說明原因（基於可見證據，不確定就標註）、影響（是否阻塞、是否留下部分修改、是否需回滾）、下一步（能安全處理就直接做，需使用者決定時給選項）。可自行恢復的輕微錯誤併入正常進度，不單獨匯報；警告、搜尋無匹配、預期非零不算報錯。未驗證不稱已修復。`,
     }
   }
-  if (language === 'en') {
+  if (EN_SCAFFOLD.includes(language)) {
     return {
       general: 'Use the formats below as the situation calls for; do not stack templates, and state each piece of information only once. Keep short tasks, simple read-only calls, and immediately recoverable minor errors brief. Mark uncertainty as uncertainty; do not fabricate. These rules govern only user-facing expression; they do not change execution strategy, and do not add unnecessary operations or tool calls just to satisfy a reporting format.',
       tool: `Write tool-call \`description\`s (including PTC \`run_code.description\`) in ${phrase}, mainly in one sentence stating what is being done to what; add the purpose when there are side effects, the purpose is not obvious, or the user needs to judge, and do not invent a purpose. Describe only the intent of this call, not its result, and do not claim success or a fix in advance. Keep commands, code, paths, parameters, and identifiers verbatim. \`run_code.description\` should summarize the overall purpose and impact of the whole code block, not explain it line by line.`,
@@ -132,9 +157,12 @@ function instructionParts(language) {
 
 function buildInstruction(language) {
   const parts = instructionParts(language)
+  const enScaffold = EN_SCAFFOLD.includes(language)
   const lines = [
     // 用户在当前会话明确指定的语言优先级最高，覆盖下面的配置。
-    '语言优先级：用户在当前会话明确指定的语言高于以下配置；用户之后改口的，以最新指定为准。',
+    enScaffold
+      ? 'Language priority: a language the user explicitly specifies in this session overrides the configuration below; if the user changes it later, the latest specification wins.'
+      : '语言优先级：用户在当前会话明确指定的语言高于以下配置；用户之后改口的，以最新指定为准。',
     parts.general,
   ]
 
@@ -142,7 +170,9 @@ function buildInstruction(language) {
     [parts.tool],
     progressInstruction(language),
     [
-      `最终回复用${LANGUAGE_PHRASE[language]}；代码、命令、路径、日志、报错和技术术语保留原文，术语首次出现且可能有歧义时可加对照译名，但不要逐词翻译。内部思考语言不限。`,
+      enScaffold
+        ? `Write the final reply in ${LANGUAGE_PHRASE[language]}; keep code, commands, paths, logs, errors, and technical terms verbatim (a gloss is allowed on first ambiguous use, but do not translate word by word). Internal reasoning language is unrestricted.`
+        : `最终回复用${LANGUAGE_PHRASE[language]}；代码、命令、路径、日志、报错和技术术语保留原文，术语首次出现且可能有歧义时可加对照译名，但不要逐词翻译。内部思考语言不限。`,
       `   ${parts.finalExtra}`,
     ],
     [parts.error],
@@ -293,7 +323,7 @@ export function apply(ctx, config = {}) {
       const persisted = await applyPatch(patch)
       return { kind: 'success', text: `已更新${persisted ? '并保存' : '（本次运行有效，未能持久化）'}。\n${describe()}` }
     }
-    const input = { hint: '[zh-CN|zh-TW|en|auto|on|off|reminder=<0/10/20/50>|reset]' }
+    const input = { hint: '[zh-CN|zh-TW|en|ja|ko|es|fr|de|pt|ru|auto|on|off|reminder=<0/10/20/50>|reset]' }
     // 不设 recordInput:false——那会让 command/run 不记录 args，
     // 客户端 commandview 卡片槽拿不到节点投影，命令回车看似没反应。
     // args 只是语言设置参数，无隐私内容。

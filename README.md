@@ -4,14 +4,14 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/DSH-0.3%20%2F%200.4%20%E5%8F%8C%E7%89%88%E6%9C%AC-4c86c5" alt="DSH 0.3 / 0.4 双版本">
-  <img src="https://img.shields.io/badge/version-0.3.13-4c86c5" alt="version 0.3.13">
+  <img src="https://img.shields.io/badge/version-0.3.14-4c86c5" alt="version 0.3.14">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License MIT">
   <img src="https://img.shields.io/badge/%E7%B1%BB%E5%9E%8B-DSH%20%E6%8F%92%E4%BB%B6-lightblue" alt="DSH 插件">
 </p>
 
 # 交互语言（dsh-zh-interaction）
 
-**让 DSH Agent 的工具过程和汇报用你选的语言** —— 简体中文 / 繁體中文 / English / 跟随用户（默认简体中文）。说明在先：阶段汇报和最终回复本来就会跟随用户语言（你用中文问，它多半用中文答），这不是插件的功劳。插件的增量是三件模型默认做不稳的事：工具调用说明统一成所选语言、报错时给出中文解读（原因/影响/下一步）、多步骤任务交付时规范汇报（状态/改动文件/验证结果/遗留事项）。命令、代码和输出原样保留。
+**让 DSH Agent 的工具过程和汇报用你选的语言** —— 简体中文 / 繁體中文 / English / 日本語 / 한국어 / Español / Français / Deutsch / Português / Русский / 跟随用户（默认简体中文）。DSH 用户遍布全球，交互语言不止中文——zh 是起点，不是上限。说明在先：阶段汇报和最终回复本来就会跟随用户语言（你用中文问，它多半用中文答），这不是插件的功劳。插件的增量是三件模型默认做不稳的事：工具调用说明统一成所选语言、报错时给出中文解读（原因/影响/下一步）、多步骤任务交付时规范汇报（状态/改动文件/验证结果/遗留事项）。命令、代码和输出原样保留。
 
 给 Agent 的 runtime-context 添加交互语言与汇报规范指令：工具调用描述（含 PTC 的 `run_code.description`）、错误解读、交付汇报，并把阶段进度与最终回复的语言和格式一并钉住（防长任务漂移）。插件不读取用户内容、不联网、不写文件，也不修改 preset、persona 或工具 schema。它不会发起额外的模型请求。
 
@@ -86,6 +86,8 @@ dsh plugin --profile web add "link:/path/to/dsh-zh-interaction"
 config:
   enabled: true
   # 全局语言：zh-CN（简体中文，默认）/ zh-TW（繁體中文）/ en（English）
+  # / ja（日本語）/ ko（한국어）/ es（Español）/ fr（Français）/ de（Deutsch）
+  # / pt（Português）/ ru（Русский）
   # / auto（跟随用户最近一条消息的主要语言，无法判断时用简体中文）。
   language: zh-CN
   # 防漂移提醒间隔（步）：每 N 步重发一次语言提醒，0 关闭。
