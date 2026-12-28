@@ -1,5 +1,5 @@
 export const name = 'dsh-zh-interaction'
-export const inject = ['systemPrompt'] // commands/settings 用 ctx.get 可选获取，缺失不拖垮插件
+export const inject = ['systemPrompt'] // commands 用 ctx.inject 等就绪后注册，settings 用 ctx.get 可选获取
 // 双版本兼容（0.3.0-rc.3 / 0.4.0-rc.1）：0.4 的破坏性变更中与本插件相关的是
 // Cordis 关联服务键 '.'→':'（旧写法经兼容桥仍可加载）与 ctx.on 只收 EventOptions
 // （本插件未传第三参）；commands.register / systemPrompt.context / Config schema
@@ -229,8 +229,14 @@ export function apply(ctx, config = {}) {
   // 聊天命令 /zh（命令名只允许小写字母数字_-，中文名注册不了）。
   // 查看/修改 language 与 channels；写入走宿主 settings 服务持久化，
   // 不可用时退化为本次运行内的覆盖。不读会话内容、不联网、不进模型历史。
-  const commands = (typeof ctx.get === 'function' ? safeGet(ctx, 'commands') : null) ?? ctx.commands
-  if (commands && typeof commands.register === 'function') {
+  // 不能在 apply 里直接 ctx.get('commands')：strict 模式只返回已 active 的
+  // 服务，apply 时 commands 可能还没就绪，拿到 undefined 就静默漏注册，
+  // 表现为 /zh 发送啥也没有（0.4 桌面端实测）。用 ctx.inject 等它就绪；
+  // 无 commands 的 headless 组合里子 fiber 一直 pending，不影响语言指令。
+  let zhRegistered = false
+  const registerZh = (commands) => {
+  if (!zhRegistered && commands && typeof commands.register === 'function') {
+    zhRegistered = true
     const CHANNEL_ALIAS = { tool: 'toolDescription', progress: 'progress', reply: 'finalReply' }
     const describe = () => {
       const c = { ...readConfig(config), ...override }
@@ -274,6 +280,11 @@ export function apply(ctx, config = {}) {
         } catch { /* 持久化失败保留会话覆盖 */ }
         return { kind: 'success', text: `已更新${persisted ? '并保存' : '（本次运行有效，未能持久化）'}。\n${describe()}` }
       },
-    }) } catch { /* /zh 注册失败（如宿主命令接口变更）不影响语言指令 */ }
+    }) } catch { zhRegistered = false /* /zh 注册失败（如宿主命令接口变更）不影响语言指令 */ }
   }
+  }
+  try {
+    if (typeof ctx.inject === 'function') ctx.inject(['commands'], (childCtx) => registerZh(childCtx.commands))
+    else registerZh((typeof ctx.get === 'function' ? safeGet(ctx, 'commands') : null) ?? ctx.commands)
+  } catch { /* commands 不可用时只降级 /zh */ }
 }
