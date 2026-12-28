@@ -1,19 +1,19 @@
 <p align="center">
-  <img src="assets/banner.png" alt="dsh-zh-interaction — Agent 简体中文交互" width="100%">
+  <img src="assets/banner.png" alt="dsh-zh-interaction — 交互语言" width="100%">
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/DSH-0.3%20%2F%200.4%20%E5%8F%8C%E7%89%88%E6%9C%AC-4c86c5" alt="DSH 0.3 / 0.4 双版本">
-  <img src="https://img.shields.io/badge/version-0.3.10-4c86c5" alt="version 0.3.10">
+  <img src="https://img.shields.io/badge/version-0.3.11-4c86c5" alt="version 0.3.11">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License MIT">
   <img src="https://img.shields.io/badge/%E7%B1%BB%E5%9E%8B-DSH%20%E6%8F%92%E4%BB%B6-lightblue" alt="DSH 插件">
 </p>
 
-# dsh-zh-interaction
+# 交互语言（dsh-zh-interaction）
 
-**让 DSH Agent 用简体中文跟你交互** —— 工具调用描述、阶段性进度、最终回复，全程中文；命令、代码和输出原样保留。
+**让 DSH Agent 用你选的语言跟你交互** —— 简体中文 / 繁體中文 / English / 跟随用户（默认简体中文）；工具调用描述、阶段性进度、最终回复统一跟随，命令、代码和输出原样保留。
 
-给 Agent 的 runtime-context 添加简体中文交互指令：工具调用描述（含 PTC 的 `run_code.description`）、阶段性进度和最终回复。插件不读取用户内容、不联网、不写文件，也不修改 preset、persona 或工具 schema。它不会发起额外的模型请求。
+给 Agent 的 runtime-context 添加交互语言指令：工具调用描述（含 PTC 的 `run_code.description`）、阶段性进度和最终回复。插件不读取用户内容、不联网、不写文件，也不修改 preset、persona 或工具 schema。它不会发起额外的模型请求。
 
 ## 效果对比
 
@@ -28,7 +28,7 @@
 ## 兼容版本
 
 - **声明兼容**：DSH `>=0.3.0-rc.3 <0.5.0`（`package.json` 的 `engines.dsh`），覆盖 0.3.0-rc.3 与 0.4.0-rc.1。
-- 0.4 的相关变更（Cordis 服务键改冒号、严格 schema 校验）已做防御式适配；0.4 桌面端实测仍建议先在测试 profile 验证配置页与 `/zh` 卡片。
+- 0.4 的相关变更（Cordis 服务键改冒号、严格 schema 校验）已做防御式适配；0.4 桌面端实测仍建议先在测试 profile 验证配置页与 `/language` 卡片。
 
 ## 安装与卸载
 
@@ -58,8 +58,8 @@ dsh plugin --profile web add "link:/path/to/dsh-zh-interaction"
 
 需要切换时，四种方式任选其一：
 
-- **`/zh` 菜单**：在聊天里输入 `/zh` 弹出菜单点选（当前值带 ✓（当前）标注；全局语言、启停语言交互、防漂移 0/10/20/50 步、恢复默认，恢复默认有二次确认）
-- **`/zh` 命令**：`/zh zh-TW` 改全局语言、`/zh reminder=10` 改防漂移间隔、`/zh on|off` 启停、`/zh reset` 恢复默认（需再确认，命令名只支持小写英文）
+- **`/language` 菜单**：在聊天里输入 `/language` 弹出菜单点选（当前值带 ✓（当前）标注；全局语言、启停交互语言、防漂移 0/10/20/50 步、恢复默认，恢复默认有二次确认）
+- **`/language` 命令**：`/language zh-TW` 改全局语言、`/language reminder=10` 改防漂移间隔、`/language on|off` 启停、`/language reset` 恢复默认（需再确认，命令名只支持小写英文）。旧名 `/zh` 保留为兼容别名，调用时会提示已迁移至 `/language`
 - **插件页**：打开 DSH「插件」页 → 本插件那一行 →「配置」，改完即时生效
 - **yaml 配置**：改 profile 里该行的 `config`（等价写法）：
 
@@ -79,7 +79,7 @@ config:
 
 ## 关闭注入
 
-在「插件」的「已安装插件」中找到「Agent 简体中文交互」，关闭启用开关。也可以把插件自身的 `cordis.patch.yml` 中 `config.enabled` 改为 `false`，重新加载插件或重启 Web 服务；此时插件仍显示启用，但不注入指令。恢复为 `true` 可重新开启注入。不需要修改任何 preset。
+在「插件」的「已安装插件」中找到「交互语言」，关闭启用开关。也可以把插件自身的 `cordis.patch.yml` 中 `config.enabled` 改为 `false`，重新加载插件或重启 Web 服务；此时插件仍显示启用，但不注入指令。恢复为 `true` 可重新开启注入。不需要修改任何 preset。
 
 ## 自测
 

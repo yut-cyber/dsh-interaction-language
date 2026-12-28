@@ -29,7 +29,7 @@ function loadSchemastery() {
 const Schema = loadSchemastery()
 const channelSchema = () => Schema.union([Schema.boolean(), Schema.union(['zh-CN', 'zh-TW', 'en', 'auto'])])
 function buildConfigSchema() { try { return Schema.object({
-  enabled: Schema.boolean().default(true).description('启用语言交互指令').volatile(),
+  enabled: Schema.boolean().default(true).description('启用交互语言指令').volatile(),
   language: Schema.union(['zh-CN', 'zh-TW', 'en', 'auto']).default('zh-CN')
     .description('全局语言：zh-CN 简体中文 / zh-TW 繁體中文 / en English / auto 跟随用户').volatile(),
   // 三通道已移除，工具描述/进度/回复统一跟随全局语言。此字段只为兼容旧配置
@@ -69,7 +69,7 @@ const PROGRESS_LABELS = {
 
 // 恢复默认的目标值，与 cordis.patch.yml 的默认 config 一致。
 const DEFAULTS = { enabled: true, language: 'zh-CN', reminderEverySteps: 20 }
-// /zh 菜单与命令只提供这四档防漂移间隔；配置文件里仍可写任意非负整数。
+// /language 菜单与命令只提供这四档防漂移间隔；配置文件里仍可写任意非负整数。
 const REMINDER_CHOICES = [0, 10, 20, 50]
 
 const LONG_TASK_INSTRUCTION = [
@@ -175,7 +175,7 @@ export function apply(ctx, config = {}) {
   // 让提醒序号 +1 使文本变化，等于在长会话里周期性把语言指令拉回近处；
   // 不用 agent/pre-step 注入消息——那会作为 user/message 永久落盘污染历史。
   let stepCount = 0
-  const override = {} // /zh 命令的会话级覆盖（持久化失败时兜底）
+  const override = {} // /language 命令的会话级覆盖（持久化失败时兜底）
   try {
     if (typeof ctx.on === 'function') {
       ctx.on('agent/pre-step', async (payload, next) => {
@@ -200,24 +200,25 @@ export function apply(ctx, config = {}) {
     },
   })
 
-  // 聊天命令 /zh（命令名只允许小写字母数字_-，中文名注册不了）。
-  // 只管总开关、全局语言、防漂移间隔与恢复默认；写入走宿主 settings 服务
-  // 持久化，不可用时退化为本次运行内的覆盖。不读会话内容、不联网、不进模型历史。
+  // 聊天命令 /language（旧名 /zh 保留为兼容别名，调用时提示迁移；
+  // 宿主 CommandDefinition 无 hidden/alias 字段，别名仍会出现在命令列表，
+  // 靠 description 标注旧名）。只管总开关、全局语言、防漂移间隔与恢复默认；
+  // 写入走宿主 settings 服务持久化，不可用时退化为本次运行内的覆盖。
+  // 不读会话内容、不联网、不进模型历史。
   // 不能在 apply 里直接 ctx.get('commands')：strict 模式只返回已 active 的
   // 服务，apply 时 commands 可能还没就绪，拿到 undefined 就静默漏注册，
-  // 表现为 /zh 发送啥也没有（0.4 桌面端实测）。用 ctx.inject 等它就绪；
+  // 表现为命令发送啥也没有（0.4 桌面端实测）。用 ctx.inject 等它就绪；
   // 无 commands 的 headless 组合里子 fiber 一直 pending，不影响语言指令。
-  let zhRegistered = false
-  const registerZh = (commands) => {
-  if (!zhRegistered && commands && typeof commands.register === 'function') {
-    zhRegistered = true
+  let commandsRegistered = false
+  const registerCommands = (commands) => {
+    if (commandsRegistered || !commands || typeof commands.register !== 'function') return
     const current = () => ({ ...readConfig(config), ...override })
     const describe = () => {
       const c = current()
       return [
-        `🌐 语言交互 ${c.enabled ? '✅ 已启用' : '⏸️ 已停用'} · 全局语言 ${c.language}`,
+        `🌐 交互语言 ${c.enabled ? '✅ 已启用' : '⏸️ 已停用'} · 全局语言 ${c.language}`,
         `· 防漂移提醒：${c.reminderEverySteps ? `每 ${c.reminderEverySteps} 步` : '已关闭'}`,
-        '点下方按钮即可修改；也可输入 /zh en、/zh reminder=10、/zh off、/zh reset。',
+        '点下方按钮即可修改；也可输入 /language en、/language reminder=10、/language off、/language reset。',
       ].join('\n')
     }
     // 应用 patch：先写会话覆盖保证即时生效，再尽力持久化。
@@ -233,48 +234,71 @@ export function apply(ctx, config = {}) {
       } catch { /* 持久化失败保留会话覆盖 */ }
       return persisted
     }
-    try { commands.register({
-      name: 'zh',
-      description: '语言交互设置：总开关、全局语言、防漂移提醒、恢复默认',
-      input: { hint: '[zh-CN|zh-TW|en|auto|on|off|reminder=<0/10/20/50>|reset]' },
-      // 不设 recordInput:false——那会让 command/run 不记录 args，
-      // 客户端 commandview 卡片槽拿不到节点投影，/zh 回车看似没反应。
-      // args 只是语言设置参数，无隐私内容。
-      handler: async ({ rawInput }) => {
-        const arg = (rawInput ?? '').trim()
-        if (!arg || arg === 'status') return { kind: 'success', text: describe() }
-        // 恢复默认二次确认：裸 reset 只出确认提示，reset confirm 才真正执行。
-        // 菜单侧另有 popupSelect 原生 confirmation，确认后直接发 reset confirm。
-        if (arg === 'reset') {
-          return { kind: 'success', text: `⚠️ 确认恢复默认？将恢复为启用、简体中文、防漂移每 ${DEFAULTS.reminderEverySteps} 步，当前设置会被覆盖。点「确认恢复默认」，或输入 /zh reset confirm；取消请输入 /zh status。\n${describe()}` }
+    const runCommand = async (arg) => {
+      if (!arg || arg === 'status') return { kind: 'success', text: describe() }
+      // 恢复默认二次确认：裸 reset 只出确认提示，reset confirm 才真正执行。
+      // 菜单侧另有 popupSelect 原生 confirmation，确认后直接发 reset confirm。
+      if (arg === 'reset') {
+        return { kind: 'success', text: `⚠️ 确认恢复默认？将恢复为启用、简体中文、防漂移每 ${DEFAULTS.reminderEverySteps} 步，当前设置会被覆盖。点「确认恢复默认」，或输入 /language reset confirm；取消请输入 /language status。\n${describe()}` }
+      }
+      if (arg === 'reset confirm') {
+        const persisted = await applyPatch({ ...DEFAULTS })
+        stepCount = 0
+        return { kind: 'success', text: `已恢复默认${persisted ? '并保存' : '（本次运行有效，未能持久化）'}。\n${describe()}` }
+      }
+      // 旧版三通道参数：明确告知已移除，而不是笼统报参数错误。
+      if (/^(tool|progress|reply)=/.test(arg)) {
+        return { kind: 'error', text: `三通道设置已移除，工具描述、进度汇报与最终回复统一跟随全局语言。\n${describe()}` }
+      }
+      const patch = {}
+      if (LANGUAGES.includes(arg)) patch.language = arg
+      else if (arg === 'on' || arg === 'off') patch.enabled = arg === 'on'
+      else {
+        const m = arg.match(/^reminder=(\d+)$/)
+        if (!m || !REMINDER_CHOICES.includes(Number(m[1]))) {
+          return { kind: 'error', text: `不认识的参数：${arg}（防漂移间隔只支持 reminder=${REMINDER_CHOICES.join('|')}）\n${describe()}` }
         }
-        if (arg === 'reset confirm') {
-          const persisted = await applyPatch({ ...DEFAULTS })
-          stepCount = 0
-          return { kind: 'success', text: `已恢复默认${persisted ? '并保存' : '（本次运行有效，未能持久化）'}。\n${describe()}` }
-        }
-        // 旧版三通道参数：明确告知已移除，而不是笼统报参数错误。
-        if (/^(tool|progress|reply)=/.test(arg)) {
-          return { kind: 'error', text: `三通道设置已移除，工具描述、进度汇报与最终回复统一跟随全局语言。\n${describe()}` }
-        }
-        const patch = {}
-        if (LANGUAGES.includes(arg)) patch.language = arg
-        else if (arg === 'on' || arg === 'off') patch.enabled = arg === 'on'
-        else {
-          const m = arg.match(/^reminder=(\d+)$/)
-          if (!m || !REMINDER_CHOICES.includes(Number(m[1]))) {
-            return { kind: 'error', text: `不认识的参数：${arg}（防漂移间隔只支持 reminder=${REMINDER_CHOICES.join('|')}）\n${describe()}` }
-          }
-          patch.reminderEverySteps = Number(m[1])
-        }
-        const persisted = await applyPatch(patch)
-        return { kind: 'success', text: `已更新${persisted ? '并保存' : '（本次运行有效，未能持久化）'}。\n${describe()}` }
-      },
-    }) } catch { zhRegistered = false /* /zh 注册失败（如宿主命令接口变更）不影响语言指令 */ }
-  }
+        patch.reminderEverySteps = Number(m[1])
+      }
+      const persisted = await applyPatch(patch)
+      return { kind: 'success', text: `已更新${persisted ? '并保存' : '（本次运行有效，未能持久化）'}。\n${describe()}` }
+    }
+    const input = { hint: '[zh-CN|zh-TW|en|auto|on|off|reminder=<0/10/20/50>|reset]' }
+    // 不设 recordInput:false——那会让 command/run 不记录 args，
+    // 客户端 commandview 卡片槽拿不到节点投影，命令回车看似没反应。
+    // args 只是语言设置参数，无隐私内容。
+    // /language 是通用名，可能与宿主/其他插件撞名：两条命令独立注册，
+    // 一条失败不拖垮另一条；迁移提示只在 /language 确实注册成功时才出，
+    // 免得把用户指到别人家的 /language。
+    let languageOk = false
+    try {
+      commands.register({
+        name: 'language',
+        description: '交互语言设置：总开关、全局语言、防漂移提醒、恢复默认',
+        input,
+        handler: async ({ rawInput }) => runCommand((rawInput ?? '').trim()),
+      })
+      languageOk = true
+    } catch { /* 撞名或接口变更时仍保留 /zh 别名 */ }
+    let aliasOk = false
+    try {
+      commands.register({
+        name: 'zh',
+        description: '（旧名，已迁移至 /language）交互语言设置：总开关、全局语言、防漂移提醒、恢复默认',
+        input,
+        handler: async ({ rawInput }) => {
+          const result = await runCommand((rawInput ?? '').trim())
+          return languageOk
+            ? { ...result, text: `ℹ️ /zh 已迁移至 /language，下次请用 /language。\n${result.text}` }
+            : result
+        },
+      })
+      aliasOk = true
+    } catch { /* 别名注册失败不影响 /language */ }
+    commandsRegistered = languageOk || aliasOk
   }
   try {
-    if (typeof ctx.inject === 'function') ctx.inject(['commands'], (childCtx) => registerZh(childCtx.commands))
-    else registerZh((typeof ctx.get === 'function' ? safeGet(ctx, 'commands') : null) ?? ctx.commands)
-  } catch { /* commands 不可用时只降级 /zh */ }
+    if (typeof ctx.inject === 'function') ctx.inject(['commands'], (childCtx) => registerCommands(childCtx.commands))
+    else registerCommands((typeof ctx.get === 'function' ? safeGet(ctx, 'commands') : null) ?? ctx.commands)
+  } catch { /* commands 不可用时只降级命令 */ }
 }
