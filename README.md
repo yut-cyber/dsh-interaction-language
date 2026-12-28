@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/DSH-0.3%20%2F%200.4%20%E5%8F%8C%E7%89%88%E6%9C%AC-4c86c5" alt="DSH 0.3 / 0.4 双版本">
-  <img src="https://img.shields.io/badge/version-0.3.8-4c86c5" alt="version 0.3.8">
+  <img src="https://img.shields.io/badge/version-0.3.9-4c86c5" alt="version 0.3.9">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License MIT">
   <img src="https://img.shields.io/badge/%E7%B1%BB%E5%9E%8B-DSH%20%E6%8F%92%E4%BB%B6-lightblue" alt="DSH 插件">
 </p>
@@ -54,7 +54,7 @@ dsh plugin --profile web add "link:/path/to/dsh-zh-interaction"
 
 ## 配置
 
-默认启用、简体中文、防漂移每 20 步，不改任何配置即可用。设置只有三项：总开关、全局语言、防漂移提醒间隔。工具描述、进度汇报与最终回复统一跟随全局语言，不再分通道设置（旧版 `channels` 配置会被忽略）。需要切换时，在聊天里输入 `/zh` 弹出菜单点选（全局语言、启停、防漂移 0/10/20/50 步、恢复默认，恢复默认有二次确认），也可 `/zh zh-TW` 改全局语言、`/zh reminder=10` 改防漂移间隔、`/zh on|off` 启停、`/zh reset` 恢复默认（需再确认，命令名只支持小写英文）；或打开 DSH「插件」页 → 本插件那一行 →「配置」，改完即时生效；也可以改 profile 里该行的 `config`（等价写法）：
+默认启用、简体中文、防漂移每 20 步，不改任何配置即可用。设置只有三项：总开关、全局语言、防漂移提醒间隔。工具描述、进度汇报与最终回复统一跟随全局语言，不再分通道设置（旧版 `channels` 配置会被忽略）。需要切换时，在聊天里输入 `/zh` 弹出菜单点选（当前值带 ✓（当前）标注；全局语言、启停语言交互、防漂移 0/10/20/50 步、恢复默认，恢复默认有二次确认），也可 `/zh zh-TW` 改全局语言、`/zh reminder=10` 改防漂移间隔、`/zh on|off` 启停、`/zh reset` 恢复默认（需再确认，命令名只支持小写英文）；或打开 DSH「插件」页 → 本插件那一行 →「配置」，改完即时生效；也可以改 profile 里该行的 `config`（等价写法）：
 
 ```yaml
 config:

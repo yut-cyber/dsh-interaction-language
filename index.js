@@ -29,7 +29,7 @@ function loadSchemastery() {
 const Schema = loadSchemastery()
 const channelSchema = () => Schema.union([Schema.boolean(), Schema.union(['zh-CN', 'zh-TW', 'en', 'auto'])])
 function buildConfigSchema() { try { return Schema.object({
-  enabled: Schema.boolean().default(true).description('启用中文交互指令').volatile(),
+  enabled: Schema.boolean().default(true).description('启用语言交互指令').volatile(),
   language: Schema.union(['zh-CN', 'zh-TW', 'en', 'auto']).default('zh-CN')
     .description('全局语言：zh-CN 简体中文 / zh-TW 繁體中文 / en English / auto 跟随用户').volatile(),
   // 三通道已移除，工具描述/进度/回复统一跟随全局语言。此字段只为兼容旧配置
@@ -215,7 +215,7 @@ export function apply(ctx, config = {}) {
     const describe = () => {
       const c = current()
       return [
-        `🌐 中文交互 ${c.enabled ? '✅ 已启用' : '⏸️ 已停用'} · 全局语言 ${c.language}`,
+        `🌐 语言交互 ${c.enabled ? '✅ 已启用' : '⏸️ 已停用'} · 全局语言 ${c.language}`,
         `· 防漂移提醒：${c.reminderEverySteps ? `每 ${c.reminderEverySteps} 步` : '已关闭'}`,
         '点下方按钮即可修改；也可输入 /zh en、/zh reminder=10、/zh off、/zh reset。',
       ].join('\n')
@@ -235,7 +235,7 @@ export function apply(ctx, config = {}) {
     }
     try { commands.register({
       name: 'zh',
-      description: '中文交互设置：总开关、全局语言、防漂移提醒、恢复默认',
+      description: '语言交互设置：总开关、全局语言、防漂移提醒、恢复默认',
       input: { hint: '[zh-CN|zh-TW|en|auto|on|off|reminder=<0/10/20/50>|reset]' },
       // 不设 recordInput:false——那会让 command/run 不记录 args，
       // 客户端 commandview 卡片槽拿不到节点投影，/zh 回车看似没反应。

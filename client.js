@@ -41,13 +41,16 @@ window.__ModuleLoader__.load({
     }
 
     const zh = {
-      title: "中文交互",
+      title: "语言交互",
       summary: "总开关与全局语言（工具描述、进度、回复统一跟随）",
-      enabled: "启用",
+      enabled: "启用语言交互",
       language: "全局语言",
       reminder: "防漂移提醒",
       reminderOff: "关闭",
       reminderEvery: "每 {n} 步",
+      current: "当前",
+      on: "已启用",
+      off: "已停用",
       reset: "恢复默认",
       resetConfirm: "确认恢复默认？将恢复为启用、简体中文、防漂移每 20 步。",
       resetYes: "确认恢复默认",
@@ -59,13 +62,16 @@ window.__ModuleLoader__.load({
       note: "改完即时生效，无需重启。用户在会话里明确指定的语言优先于这里。",
     };
     const en = {
-      title: "Chinese interaction",
+      title: "Language interaction",
       summary: "Master switch and global language for all visible output",
-      enabled: "Enabled",
+      enabled: "Enable language interaction",
       language: "Global language",
       reminder: "Anti-drift reminder",
       reminderOff: "Off",
       reminderEvery: "Every {n} steps",
+      current: "current",
+      on: "Enabled",
+      off: "Disabled",
       reset: "Restore defaults",
       resetConfirm: "Restore defaults? Enabled, Simplified Chinese, reminder every 20 steps.",
       resetYes: "Restore defaults",
@@ -80,6 +86,55 @@ window.__ModuleLoader__.load({
     const LANGS = ["zh-CN", "zh-TW", "en", "auto"];
     const REMINDERS = [0, 10, 20, 50]; // 菜单/配置页只提供这四档；配置文件可写任意非负整数
     const DEFAULTS = { enabled: true, language: "zh-CN", reminderEverySteps: 20 };
+    const LANG_NAME = { "zh-CN": "简体中文", "zh-TW": "繁體中文", en: "English", auto: "跟随用户" };
+    // 当前值标注统一格式：✓ 前缀 +（当前）后缀，不标（默认）。
+    function mark(label, active, word) {
+      return active ? "✓ " + label + "（" + (word || "当前") + "）" : label;
+    }
+    // popup 打开时宿主不给当前值：优先向设置服务读本插件自己的配置，
+    // 读不到时用最近一次从配置页/命令卡片/菜单选择得知的状态（初值即默认配置）。
+    let lastKnown = { ...DEFAULTS };
+    function rememberState(patch) {
+      if (!patch || typeof patch !== "object") return;
+      if (typeof patch.enabled === "boolean") lastKnown.enabled = patch.enabled;
+      if (LANGS.includes(patch.language)) lastKnown.language = patch.language;
+      const r = patch.reminderEverySteps !== undefined ? patch.reminderEverySteps : patch.reminder;
+      if (Number.isInteger(r) && r >= 0) lastKnown.reminderEverySteps = r;
+    }
+    function normalizeState(cand, depth) {
+      if (!cand || typeof cand !== "object" || (depth || 0) > 4) return null;
+      if (typeof cand.enabled === "boolean" || LANGS.includes(cand.language) || Number.isInteger(cand.reminderEverySteps)) {
+        const out = {};
+        if (typeof cand.enabled === "boolean") out.enabled = cand.enabled;
+        if (LANGS.includes(cand.language)) out.language = cand.language;
+        if (Number.isInteger(cand.reminderEverySteps)) out.reminderEverySteps = cand.reminderEverySteps;
+        return out;
+      }
+      for (const key of ["value", "state", "descriptor", "form", NS, ROW_KEY]) {
+        const found = normalizeState(cand[key], (depth || 0) + 1);
+        if (found) return found;
+      }
+      return null;
+    }
+    async function readCurrentState() {
+      const tryGet = (key) => { try { return hostCtx && typeof hostCtx.get === "function" ? hostCtx.get(key) : null; } catch { return null; } };
+      for (const key of ["settingsScope", "configForms", "settings"]) {
+        const svc = tryGet(key) || (hostCtx && hostCtx[key]) || null;
+        if (!svc || typeof svc !== "object") continue;
+        const direct = normalizeState(svc.value !== undefined ? svc : null);
+        if (direct) { rememberState(direct); return lastKnown; }
+        for (const method of ["get", "descriptor", "read"]) {
+          if (typeof svc[method] !== "function") continue;
+          for (const arg of [NS, ROW_KEY]) {
+            try {
+              const found = normalizeState(await svc[method](arg));
+              if (found) { rememberState(found); return lastKnown; }
+            } catch { /* 换下一种读法 */ }
+          }
+        }
+      }
+      return lastKnown;
+    }
 
     function Card(props) {
       const t = typeof props.t === "function" ? props.t : (k) => k;
@@ -99,6 +154,8 @@ window.__ModuleLoader__.load({
       const reminder = Number.isInteger(value.reminderEverySteps) ? value.reminderEverySteps : DEFAULTS.reminderEverySteps;
       // 配置文件写了四档之外的间隔时，把当前值也列出来，避免下拉显示与实际不符。
       const reminderChoices = REMINDERS.includes(reminder) ? REMINDERS : [...REMINDERS, reminder].sort((a, b) => a - b);
+      const currentLanguage = LANGS.includes(value.language) ? value.language : DEFAULTS.language;
+      rememberState({ enabled: value.enabled !== false, language: currentLanguage, reminderEverySteps: reminder });
 
       const writeOps = (ops) => {
         setBusy(true);
@@ -109,7 +166,7 @@ window.__ModuleLoader__.load({
       };
       const write = (path, v) => writeOps([{ op: "set", path, value: v }]);
 
-      const langOptions = LANGS.map((l) => h("option", { key: l, value: l }, l));
+      const langOptions = LANGS.map((l) => h("option", { key: l, value: l }, mark(LANG_NAME[l], l === currentLanguage, t("current"))));
 
       return h("div", { className: "dzi-card" },
         h("span", { className: "dzi-title" }, t("title")),
@@ -122,13 +179,14 @@ window.__ModuleLoader__.load({
             disabled: !writable,
             checked: value.enabled !== false,
             onChange: (e) => write(["enabled"], e.target.checked),
-          })),
+          }),
+          h("span", { className: "dzi-note" }, "✓ " + t("current") + "：" + t(value.enabled !== false ? "on" : "off"))),
         h("div", { className: "dzi-row" },
           h("span", { className: "dzi-label" }, t("language")),
           h("select", {
             className: "dzi-input",
             disabled: !writable,
-            value: LANGS.includes(value.language) ? value.language : DEFAULTS.language,
+            value: currentLanguage,
             onChange: (e) => write(["language"], e.target.value),
           }, langOptions)),
         h("div", { className: "dzi-row" },
@@ -139,7 +197,7 @@ window.__ModuleLoader__.load({
             value: String(reminder),
             onChange: (e) => write(["reminderEverySteps"], Number(e.target.value)),
           }, reminderChoices.map((n) => h("option", { key: n, value: String(n) },
-            n === 0 ? t("reminderOff") : t("reminderEvery", { n }))))),
+            mark(n === 0 ? t("reminderOff") : t("reminderEvery", { n }), n === reminder, t("current")))))),
         // 恢复默认二次确认：先点「恢复默认」出确认行，再点确认才写入三项默认值。
         confirmReset
           ? h("div", { className: "dzi-row" },
@@ -196,7 +254,7 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = React.useState(false);
       const [failure, setFailure] = React.useState(null);
       const state = parseZhState(overrideText || nodeText(node));
-      if (!state) return h("div", { className: "dzi-note" }, nodeText(node) || "中文交互");
+      if (!state) return h("div", { className: "dzi-note" }, nodeText(node) || "语言交互");
       const sessionId = props.sessionId || node.sessionId;
       // remote 必须在 exports.inject 里声明，未注入时 ctx.get 可能抛错，
       // 渲染期抛错会被宿主错误边界吞掉，表现为 /zh 回车没反应。故双重防护。
@@ -222,10 +280,11 @@ window.__ModuleLoader__.load({
           .catch(() => setFailure("修改失败，请改用输入 /zh " + arg))
           .then(() => setBusy(false));
       };
+      rememberState(state);
       const btn = (label, arg, active) => h("button", {
         key: arg, type: "button", className: "dzi-btn", disabled: !canRun,
         "aria-pressed": active === true, onClick: () => run(arg),
-      }, label);
+      }, mark(label, active === true));
       const reminderBtn = (n) => btn(n === 0 ? "关闭" : "每 " + n + " 步", "reminder=" + n, state.reminder === n);
       if (state.pendingReset) {
         return h("div", { className: "dzi-card" },
@@ -238,7 +297,7 @@ window.__ModuleLoader__.load({
           canRun || busy ? null : h("div", { className: "dzi-note" }, "按钮不可用时可输入 /zh reset confirm 确认，/zh status 取消。"));
       }
       return h("div", { className: "dzi-card" },
-        h("span", { className: "dzi-title" }, "🌐 中文交互 " + (state.enabled ? "✅ 已启用" : "⏸️ 已停用")),
+        h("span", { className: "dzi-title" }, "🌐 语言交互 " + (state.enabled ? "✅ 已启用" : "⏸️ 已停用")),
         failure === null ? null : h("div", { className: "dzi-error" }, failure),
         h("div", { className: "dzi-row" },
           h("span", { className: "dzi-label" }, "全局语言"),
@@ -247,7 +306,8 @@ window.__ModuleLoader__.load({
           h("span", { className: "dzi-label" }, "防漂移提醒"),
           h("span", { className: "dzi-btns" }, REMINDERS.map(reminderBtn))),
         h("div", { className: "dzi-btns" },
-          btn(state.enabled ? "停用" : "启用", state.enabled ? "off" : "on", false),
+          btn("启用语言交互", "on", state.enabled),
+          btn("停用语言交互", "off", !state.enabled),
           btn("恢复默认", "reset", false)),
         canRun || busy ? null : h("div", { className: "dzi-note" }, "按钮不可用时可输入 /zh en、/zh reminder=10 等命令修改。"));
     }
@@ -262,7 +322,7 @@ window.__ModuleLoader__.load({
       render() {
         if (this.state.failed) {
           return h("div", { className: "dzi-note" },
-            nodeText(this.props.node || {}) || "中文交互：输入 /zh en 等命令修改。");
+            nodeText(this.props.node || {}) || "语言交互：输入 /zh en 等命令修改。");
         }
         return h(ZhCommandCard, this.props);
       }
@@ -306,18 +366,22 @@ window.__ModuleLoader__.load({
           available: () => true,
           ui: {
             kind: "popupSelect",
-            searchLabels: () => ({ placeholder: "选择中文交互设置", empty: "无匹配选项", noResults: "无匹配选项" }),
-            options: async () => [
-              opt("zh-CN", "全局语言：简体中文", "全局语言"),
-              opt("zh-TW", "全局语言：繁體中文", "全局语言"),
-              opt("en", "全局语言：English", "全局语言"),
-              opt("auto", "全局语言：跟随用户", "全局语言"),
-              opt("on", "启用中文交互", "开关"),
-              opt("off", "停用中文交互", "开关"),
-              opt("reminder=0", "防漂移提醒：关闭", "防漂移提醒"),
-              opt("reminder=10", "防漂移提醒：每 10 步", "防漂移提醒"),
-              opt("reminder=20", "防漂移提醒：每 20 步（默认）", "防漂移提醒"),
-              opt("reminder=50", "防漂移提醒：每 50 步", "防漂移提醒"),
+            searchLabels: () => ({ placeholder: "选择语言交互设置", empty: "无匹配选项", noResults: "无匹配选项" }),
+            options: async () => {
+              const cur = await readCurrentState();
+              const curOpt = (id, label, group, active, extra) =>
+                opt(id, mark(label, active), group, active ? { ...extra, active: true } : extra);
+              return [
+              curOpt("zh-CN", "全局语言：简体中文", "全局语言", cur.language === "zh-CN"),
+              curOpt("zh-TW", "全局语言：繁體中文", "全局语言", cur.language === "zh-TW"),
+              curOpt("en", "全局语言：English", "全局语言", cur.language === "en"),
+              curOpt("auto", "全局语言：跟随用户", "全局语言", cur.language === "auto"),
+              curOpt("on", "启用语言交互", "开关", cur.enabled),
+              curOpt("off", "停用语言交互", "开关", !cur.enabled),
+              curOpt("reminder=0", "防漂移提醒：关闭", "防漂移提醒", cur.reminderEverySteps === 0),
+              curOpt("reminder=10", "防漂移提醒：每 10 步", "防漂移提醒", cur.reminderEverySteps === 10),
+              curOpt("reminder=20", "防漂移提醒：每 20 步", "防漂移提醒", cur.reminderEverySteps === 20),
+              curOpt("reminder=50", "防漂移提醒：每 50 步", "防漂移提醒", cur.reminderEverySteps === 50),
               opt("reset confirm", "恢复默认设置", "恢复默认", {
                 detail: "启用 · 简体中文 · 防漂移每 20 步",
                 confirmation: {
@@ -328,11 +392,23 @@ window.__ModuleLoader__.load({
                   confirmLabel: "恢复默认",
                 },
               }),
-            ],
+              ];
+            },
             onSelect: async (option, session) => {
               const cmds = remoteCommands();
               const sessionId = session && (session.sessionId || session.id);
-              if (cmds && sessionId) await cmds.execute(sessionId, "/zh " + option.id, []);
+              let parsed = null;
+              if (cmds && sessionId) {
+                const res = await cmds.execute(sessionId, "/zh " + option.id, []);
+                const result = res && res.ok === true ? (res.value && (res.value.result || res.value)) : (res && (res.result || res));
+                parsed = result && typeof result.text === "string" ? parseZhState(result.text) : null;
+              }
+              // 记下新状态，下次打开菜单 ✓（当前）跟得上；拿不到结果文本时按所选项推算。
+              if (parsed) rememberState(parsed);
+              else if (LANGS.includes(option.id)) rememberState({ language: option.id });
+              else if (option.id === "on" || option.id === "off") rememberState({ enabled: option.id === "on" });
+              else if (option.id.startsWith("reminder=")) rememberState({ reminderEverySteps: Number(option.id.slice(9)) });
+              else if (option.id === "reset confirm") rememberState({ ...DEFAULTS });
             },
           },
         }), "dsh-zh-interaction: /zh popup"));
