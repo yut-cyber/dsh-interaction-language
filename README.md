@@ -1,4 +1,8 @@
 <p align="center">
+  [简体中文](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português](README.pt.md) · [Русский](README.ru.md)
+</p>
+
+<p align="center">
   <img src="assets/banner.png" alt="dsh-interaction-language — 交互语言" width="100%">
 </p>
 
