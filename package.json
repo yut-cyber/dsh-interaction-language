@@ -1,10 +1,22 @@
 {
   "name": "dsh-zh-interaction",
   "version": "0.3.14",
-  "private": true,
   "type": "module",
   "description": "Interaction Language for DSH agents: Chinese, English, Japanese, Korean, Spanish, French, German, Portuguese, Russian, or follow-user for tool descriptions, error explanations, and delivery reports.",
   "license": "MIT",
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "i18n",
+    "language-policy",
+    "locale",
+    "agent"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yut-cyber/dsh-interaction-language.git"
+  },
+  "homepage": "https://github.com/yut-cyber/dsh-interaction-language",
   "engines": {
     "dsh": ">=0.3.0-rc.3 <0.5.0"
   },
